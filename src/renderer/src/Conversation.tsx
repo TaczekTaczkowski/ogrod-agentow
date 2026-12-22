@@ -1,0 +1,135 @@
+import { useLayoutEffect, useRef, type FormEvent, type ReactNode } from 'react'
+import { GOD_ID, type ActorId, type AgentState, type ChatMessage } from '../../shared/types'
+import { BrainBadge, Icon, Portrait } from './Icon'
+
+interface Props {
+  who: { id: ActorId; name: string; role: string; hello: string }
+  agent: AgentState
+  theme: number
+  draft: string
+  setDraft: (text: string) => void
+  onSent?: (text: string) => void
+  placeholder: string
+  disabled?: boolean
+  /** Na końcu nagłówka. */
+  tools?: ReactNode
+  /** Między nagłówkiem a rozmową. */
+  children?: ReactNode
+  /** Nad polem wiadomości. */
+  above?: ReactNode
+}
+
+const FROM = { tree: 'Od Jesiona', god: 'Od Gruszko BOGA' }
+
+/** Rozmowa z jedną postacią: wiadomości, prośby o zgodę i pole do pisania. */
+export function Conversation({ who, agent, theme, draft, setDraft, onSent, placeholder, disabled = false, tools, children, above }: Props) {
+  const messagesRef = useRef<HTMLDivElement>(null)
+  const atBottom = useRef(true)
+  const busy = agent.status !== 'idle'
+  const ask = agent.asks[0]
+  const messages: ChatMessage[] = [{ id: 0, from: 'agent', text: who.hello }, ...agent.messages.filter((message) => message.text)]
+
+  // Nowe wiadomości przewijają rozmowę, chyba że użytkownik czyta wyżej.
+  useLayoutEffect(() => {
+    const box = messagesRef.current
+    if (box && atBottom.current) box.scrollTop = box.scrollHeight
+  }, [agent])
+
+  function send(event: FormEvent) {
+    event.preventDefault()
+    const text = draft.trim()
+    if (!text || busy || disabled) return
+    atBottom.current = true
+    void window.garden.send(who.id, text)
+    setDraft('')
+    onSent?.(text)
+  }
+
+  return (
+    <>
+      <div className="chat-head">
+        <Portrait id={who.id} theme={theme} size="big" />
+        <div>
+          <h2>{who.name}</h2>
+          <p title={who.role}>
+            <BrainBadge agent={agent} full />
+          </p>
+        </div>
+        {tools}
+      </div>
+      {children}
+
+      <div
+        className="messages"
+        ref={messagesRef}
+        aria-live="polite"
+        onScroll={({ currentTarget: box }) => {
+          atBottom.current = box.scrollHeight - box.scrollTop - box.clientHeight < 40
+        }}
+      >
+        {messages.map((message) => (
+          <p key={message.id} className={`${message.from === 'note' ? '' : 'pb'} message from-${message.from}`}>
+            {(message.from === 'tree' || message.from === 'god') && <strong>{FROM[message.from]}</strong>}
+            {message.text}
+          </p>
+        ))}
+      </div>
+      {above}
+
+      {ask && (
+        <div className="pb ask" key={ask.id}>
+          <h3>{ask.options ? `${who.name} pyta` : `${who.name} prosi o zgodę`}</h3>
+          {ask.options ? <p className="ask-text">{ask.detail}</p> : <p>{ask.question}</p>}
+          {!ask.options && <code tabIndex={0}>{ask.detail}</code>}
+          <div className={`ask-actions ${ask.options ? 'ask-options' : ''}`}>
+            {ask.options ? (
+              <>
+                {ask.options.map((option, index) => (
+                  <button key={index} className="pb allow" onClick={() => void window.garden.answer(ask.id, index)}>
+                    {option}
+                  </button>
+                ))}
+                <button className="pb deny" onClick={() => void window.garden.answer(ask.id, false)}>
+                  Odpowiem w czacie
+                </button>
+              </>
+            ) : (
+              <>
+                <button className="pb allow" onClick={() => void window.garden.answer(ask.id, true)}>
+                  Zezwól
+                </button>
+                <button className="pb deny" onClick={() => void window.garden.answer(ask.id, false)}>
+                  Odrzuć
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      <form className="composer" onSubmit={send}>
+        <div className="composer-row">
+          <input
+            className="pb"
+            id="msg"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            autoComplete="off"
+            aria-label={`Wiadomość, ${who.name}`}
+            placeholder={placeholder}
+            disabled={disabled}
+          />
+          {busy ? (
+            <button key="stop" className="pb light" type="button" aria-label="Zatrzymaj" title={who.id === GOD_ID ? 'Zatrzymaj wszystko, co zlecił' : 'Zatrzymaj'} onClick={() => void window.garden.stop(who.id)}>
+              <Icon name="stop" />
+            </button>
+          ) : (
+            <button key="send" className="pb dark" type="submit" aria-label="Wyślij" title="Wyślij. Naraz pracują najwyżej 2 postacie" disabled={disabled}>
+              <Icon name="send" />
+            </button>
+          )}
+        </div>
+      </form>
+    </>
+  )
+}

@@ -1,19 +1,24 @@
 import type { AgentId } from '../../../shared/types'
-import { blit, box, disc, INK, layer, line, mix, noise, outlined, snap, type Ctx } from './pixel'
+import { blit, box, disc, INK, layer, line, mix, outlined, snap, type Ctx, FINE } from './pixel'
 
-const SKIN: Record<AgentId, string> = {
-  klapsa: '#e85590',
-  lukasowka: '#7a94f5',
+/** Gruszki z ogrodu i bożek z pulpitu. */
+export type PearId = AgentId | 'bozek'
+
+export const SKIN: Record<PearId, string> = {
+  bozek: '#ffd24a',
+  klapsa: '#ff8f70',
+  lukasowka: '#57aee0',
   faworytka: '#ffcb45',
-  konferencja: '#4ecbb8',
-  pestka: '#c398f3'
+  konferencja: '#56c2bd',
+  pestka: '#a9d65c'
 }
-const BOOT: Record<AgentId, string> = {
+const BOOT: Record<PearId, string> = {
+  bozek: '#c98a2b',
   klapsa: '#c98a3c',
   lukasowka: '#6b4a35',
   faworytka: '#d9485f',
-  konferencja: '#4a55a8',
-  pestka: '#4f9a4c'
+  konferencja: '#2c5788',
+  pestka: '#c94c3a'
 }
 /** Środek gruszki w poziomie. Stopy stoją na wysokości 38. */
 const MID = 22
@@ -31,12 +36,14 @@ export interface Pose {
   look?: number
   mouth?: 'smile' | 'open' | 'sad'
   flip?: boolean
+  /** Siedzi na brzegu: nogi zwisają przed nim i się bujają. */
+  dangle?: boolean
 }
 
 /** Obrys: wysokość i połowa szerokości. Smukła góra, pękaty dół. */
 const SHAPE = [[7.5, 1.5], [8.5, 3.6], [10, 5.1], [12.5, 6.3], [15, 7], [18, 8.2], [21, 10.2], [24, 11.8], [27, 12.4], [29.5, 11.8], [31.5, 10], [33, 6.5]]
 
-function half(y: number): number {
+export function half(y: number): number {
   const next = SHAPE.findIndex(([at]) => at >= y)
   if (next <= 0) return SHAPE[0][1]
   const [[y0, a], [y1, b]] = [SHAPE[next - 1], SHAPE[next]]
@@ -44,7 +51,32 @@ function half(y: number): number {
 }
 
 /** Strój, po którym od razu widać, kto jest kim. */
-const OUTFIT: Record<AgentId, (c: Ctx) => void> = {
+const OUTFIT: Record<PearId, (c: Ctx) => void> = {
+  // Toga przez ramię, diadem z klejnotem i bródka, jak u Gruszko BOGA
+  bozek(c) {
+    for (let y = 19; y < 33.5; y += 0.5) {
+      const w = snap(half(Math.min(33, y)))
+      for (let x = -w; x < w; x += 0.5) {
+        const from = 27 - x * 0.62
+        if (y < from) continue
+        const fold = Math.sin((y - from) * 1.5 + x * 0.25)
+        box(c, y < from + 1 ? '#d9962a' : x > w - 1.5 || fold < -0.7 ? '#e6c48a' : '#fffaea', MID + x, y, 0.5, 0.5)
+      }
+    }
+    for (let x = -6; x < 6; x += 0.5) {
+      const y = snap(13.5 + (1 - (x / 6) ** 2) * 0.9)
+      box(c, '#a8660c', MID + x, y - 0.5, 0.5, 2)
+      box(c, '#ffe88a', MID + x, y, 0.5, 1)
+    }
+    disc(c, '#a8660c', MID, 14.8, 1.8, 2)
+    disc(c, '#49c3f7', MID, 14.8, 1.2, 1.5)
+    box(c, '#ffffff', MID - 0.5, 14, 0.5, 0.5)
+    for (let y = 0; y < 5; y += 0.5) {
+      const w = snap(3.2 * Math.sqrt(1 - y / 5))
+      box(c, '#d9cdbb', MID - w - 0.5, 28 + y, w * 2 + 1, 0.5)
+      box(c, '#ffffff', MID - w, 28 + y, w * 2, 0.5)
+    }
+  },
   // Kask budowlany
   klapsa(c) {
     for (let y = 0; y < 7; y += 0.5) {
@@ -102,15 +134,15 @@ interface Art {
   skin: string
   edge: string
 }
-const arts = new Map<AgentId, Art>()
+const arts = new Map<PearId, Art>()
 
-function build(id: AgentId): Art {
+function build(id: PearId): Art {
   let art = arts.get(id)
   if (art) return art
   const skin = SKIN[id]
-  const tone = (light: number) => (light >= 0 ? mix(skin, '#fff6e0', light) : mix(skin, '#4a1f6b', -light))
-  const edge = mix(skin, '#1d1230', 0.78)
-  const c = layer(WIDTH + PAD * 2, HEIGHT + PAD * 2)
+  const tone = (light: number) => (light >= 0 ? mix(skin, '#fff6e0', light) : mix(skin, '#5a3422', -light))
+  const edge = mix(skin, '#3a2117', 0.85)
+  const c = layer(WIDTH + PAD * 2, HEIGHT + PAD * 2, FINE)
   c.translate(PAD, PAD)
   // Ogonek i listek
   line(c, '#7a4a2c', MID - 0.5, 9, MID + 0.5, 1, 2)
@@ -129,20 +161,16 @@ function build(id: AgentId): Art {
     for (let x = -w; x < w; x += 0.5) {
       const nx = (x + 0.25) / w
       const light = -0.62 * nx - ((y - 21) / 13) * 0.42 - nx * nx * 0.28
-      const color = nx > 0.86 && y > 15 && y < 30 ? tone(-0.16) : light > 0.42 ? tone(0.34) : light > 0.1 ? tone(0.15) : light > -0.32 ? tone(0) : light > -0.66 ? tone(-0.17) : tone(-0.32)
+      const color = light > 0.3 ? tone(0.42) : light > -0.5 ? tone(0) : tone(-0.24)
       box(c, color, MID + x, y, 0.5, 0.5)
     }
   }
-  // Piegi i połysk
-  for (let i = 0; i < 16; i++) {
-    const y = 15 + noise(i + 5) * 16
-    box(c, tone(-0.24), MID + (noise(i + 41) * 1.5 - 0.65) * (half(y) - 2), y, 0.5, 0.5)
-  }
+  // Połysk
   disc(c, tone(0.72), MID - 7.7, 21.5, 0.9, 2.4)
   disc(c, tone(0.72), MID - 8.5, 26, 0.6, 0.7)
   OUTFIT[id](c)
 
-  const b = layer(12, 12)
+  const b = layer(12, 12, FINE)
   b.translate(1, 1)
   box(b, tone(-0.3), 3, 0, 3.5, 4)
   disc(b, BOOT[id], 5, 5.8, 3.8, 2.4)
@@ -157,34 +185,38 @@ function build(id: AgentId): Art {
 
 /** Rączka zakończona dłonią, z obrysem. */
 function arm(ctx: Ctx, art: Art, x0: number, y0: number, x1: number, y1: number): void {
-  for (const [color, r] of [[art.edge, 2.5], [mix(art.skin, '#4a1f6b', 0.08), 1.5]] as const) {
+  for (const [color, r] of [[art.edge, 2.5], [mix(art.skin, '#5a3422', 0.08), 1.5]] as const) {
     for (let i = 0; i <= 14; i++) disc(ctx, color, x0 + ((x1 - x0) * i) / 14, y0 + ((y1 - y0) * i) / 14 + Math.sin((i / 14) * Math.PI) * 0.8, r)
     disc(ctx, color, x1, y1, r + 0.4)
   }
   disc(ctx, mix(art.skin, '#fff6e0', 0.35), x1 - 0.5, y1 - 0.5, 0.8)
 }
 
-function paint(ctx: Ctx, id: AgentId, pose: Pose): void {
+function paint(ctx: Ctx, id: PearId, pose: Pose): void {
   const art = build(id)
-  const { bob = 0, left = 0, right = 0, eyes = 'open', look = 0, mouth = 'smile' } = pose
+  const { bob = 0, left = 0, right = 0, eyes = 'open', look = 0, mouth = 'smile', dangle = false } = pose
   const boots = () => {
+    if (dangle) {
+      blit(ctx, art.boot, 11.5 - left * 0.5, 31 - Math.abs(left) * 0.5)
+      blit(ctx, art.boot, 20.5 + right * 0.5, 31 - Math.abs(right) * 0.5)
+      return
+    }
     blit(ctx, art.boot, 11, 29 - left)
     blit(ctx, art.boot, 21, 29 - right)
   }
   // W siadzie stopy są przed brzuszkiem
-  if (bob < 3) boots()
+  const front = dangle || bob >= 3
+  if (!front) boots()
   const b = snap(bob)
-  arm(ctx, art, 12, 24 + b, 7.5, 28.5 + b + (left - right) * 0.7)
+  arm(ctx, art, 12, 24 + b, 7.5, 28.5 + b + (dangle ? 0 : (left - right) * 0.7))
   blit(ctx, art.body, -PAD, b - PAD)
-  if (bob >= 3) boots()
+  if (front) boots()
   arm(ctx, art, 32, 25 + b, 37.5, 28 + b)
 
   const y = 22 + b
   for (const side of [-1, 1]) {
     const x = MID + side * 4.5 + look
-    ctx.globalAlpha = 0.6
-    disc(ctx, '#ff6f91', MID + side * 8 + look * 0.5, y + 4, 1.8, 1.1)
-    ctx.globalAlpha = 1
+    disc(ctx, id === 'klapsa' ? '#ef6a50' : '#ff8f70', MID + side * 8 + look * 0.5, y + 4, 1.8, 1.1)
     if (eyes === 'closed') {
       box(ctx, INK, x - 1.5, y + 0.5, 3, 0.5)
       box(ctx, INK, x - 2, y, 0.5, 0.5)
@@ -204,11 +236,11 @@ function paint(ctx: Ctx, id: AgentId, pose: Pose): void {
       // Okulary
       for (let i = 0; i < 28; i++) {
         const angle = (i / 28) * Math.PI * 2
-        box(ctx, '#5b3a6b', x + Math.cos(angle) * 3.4 - 0.25, y + Math.sin(angle) * 3.6 - 0.25, 0.5, 0.5)
+        box(ctx, INK, x + Math.cos(angle) * 3.4 - 0.25, y + Math.sin(angle) * 3.6 - 0.25, 0.5, 0.5)
       }
     }
   }
-  if (id === 'konferencja') box(ctx, '#5b3a6b', MID + look - 1, y - 0.5, 2, 0.5)
+  if (id === 'konferencja') box(ctx, INK, MID + look - 1, y - 0.5, 2, 0.5)
   const [mx, my] = [MID + look, y + 4]
   if (mouth === 'open') {
     disc(ctx, INK, mx, my + 0.5, 1.8, 1.7)
@@ -224,7 +256,7 @@ function paint(ctx: Ctx, id: AgentId, pose: Pose): void {
 }
 
 /** Rysuje gruszkę. x i y to lewy górny róg jej miejsca. */
-export function drawPear(ctx: Ctx, id: AgentId, x: number, y: number, pose: Pose = {}): void {
+export function drawPear(ctx: Ctx, id: PearId, x: number, y: number, pose: Pose = {}): void {
   ctx.save()
   if (pose.flip) {
     // Odbicie wokół środka tułowia, żeby gruszka nie przeskakiwała w bok.
@@ -233,17 +265,4 @@ export function drawPear(ctx: Ctx, id: AgentId, x: number, y: number, pose: Pose
   } else ctx.translate(snap(x), snap(y))
   paint(ctx, id, pose)
   ctx.restore()
-}
-
-const portraits = new Map<AgentId, HTMLCanvasElement>()
-
-/** Gruszka do czatu. */
-export function pearPortrait(id: AgentId): HTMLCanvasElement {
-  let image = portraits.get(id)
-  if (!image) {
-    const c = layer(44, 44)
-    drawPear(c, id, 0, 4)
-    portraits.set(id, (image = c.canvas))
-  }
-  return image
 }

@@ -1,45 +1,68 @@
 import { useEffect, useRef } from 'react'
-import { EFFORT_NAMES, EFFORTS, modelName, type AgentState, type SpeakerId } from '../../shared/types'
-import { miniAsh } from './world/ash'
-import { pearPortrait } from './world/pear'
+import { EFFORT_NAMES, EFFORTS, modelName, type ActorId, type AgentState } from '../../shared/types'
+import { bust, BUST } from './world/bust'
+import { GRID } from './world/pixel'
 
-const COLORS: Record<string, string> = { b: '#4aa3e0', g: '#5cc46a', w: '#ffffff', y: '#ffd257', p: '#c9a6ff', n: '#8a5a36', d: '#5b3a22', k: 'currentColor' }
-
-/** Ikony z pikseli, każda litera to kolor. */
-const ICONS = {
-  planet: ['....bbbb....', '..bbggbbbb..', '.bggggbbbbb.', '.bgggbbbggb.', 'bbbggbbggggb', 'bbbbbbbbgggb', 'bbggbbbbbgbb', 'bgggggbbbbbb', '.bggggbbbbb.', '.bbggbbbggb.', '..bbbbbbgb..', '....bbbb....'],
-  galaxy: ['.....y......', '..w..y....p.', '.....y......', '....yyy.....', 'yyyyywyyyyy.', '....yyy.....', '.....y..p...', '.p...y......', '.....y...w..', '...w........'],
-  sprout: ['.gg.....gg..', 'gggg...gggg.', 'ggggg.ggggg.', '.gggggggg...', '...ggggg....', '.....gg.....', '.....gg.....', '...nnnnnn...', '..nnnnnnnn..'],
-  chest: ['.dddddddddd.', 'dnnnnnnnnnnd', 'dnnnnnnnnnnd', 'dddddyyddddd', 'dnnnnyynnnnd', 'dnnnnnnnnnnd', 'dnnnnnnnnnnd', '.dddddddddd.'],
-  send: ['kk........', 'kkkk......', 'kkkkkk....', 'kkkkkkkk..', 'kkkkkkkkkk', 'kkkkkkkk..', 'kkkkkk....', 'kkkk......', 'kk........'],
-  stop: ['kkkkkkk', 'kkkkkkk', 'kkkkkkk', 'kkkkkkk', 'kkkkkkk', 'kkkkkkk', 'kkkkkkk'],
-  plus: ['...kk...', '...kk...', '...kk...', 'kkkkkkkk', 'kkkkkkkk', '...kk...', '...kk...', '...kk...'],
-  less: ['kkkkkkkk', 'kkkkkkkk'],
-  trash: ['...kkkk...', 'kkkkkkkkkk', '..........', '.kkkkkkkk.', '.kk.kk.kk.', '.kk.kk.kk.', '.kk.kk.kk.', '.kk.kk.kk.', '.kkkkkkkk.'],
-  person: ['...kkkk...', '..kkkkkk..', '..kkkkkk..', '..kkkkkk..', '...kkkk...', '..........', '.kkkkkkkk.', 'kkkkkkkkkk', 'kkkkkkkkkk', 'kkkkkkkkkk'],
-  back: ['....kk....', '...kkkk...', '..kkkkkk..', '.kkkkkkkk.', 'kkkkkkkkkk', '..kkkkkk..', '..kk..kk..', '..kk..kk..', '..kk..kk..']
+const COLORS: Record<string, string> = {
+  k: '#3a2117', d: '#7d4c2e', n: '#a56c40', l: '#cc9558',
+  o: '#c9761d', h: '#f0a52c', y: '#ffcb47', w: '#fffaea',
+  s: '#2f6b38', g: '#4a9640', v: '#a9d65c',
+  a: '#1f6a78', b: '#57aee0', c: '#cdeffa', r: '#c94c3a', e: '#ff8f70', x: 'currentColor'
 }
 
-export function Icon({ name, size = 24 }: { name: keyof typeof ICONS; size?: number }) {
+/** Ikony z pikseli: litera to jeden piksel siatki. Każda ma obrys, cień, bazę i światło. */
+const ICONS = {
+  planet: ['.....kkkkk.....', '...kkccbbbkk...', '..kccvgbbbbbk..', '.kcvvggbbbggak.', '.kvvgggbbgggsk.', 'kbvgggbbbbggsak', 'kbbggbbbbbbgbak', 'kbbbgbbbbbbbbak', 'kbbbbbbvggbbaak', 'kbbbbbvgggsbaak', '.kbbbbgggssbak.', '.kabbbbgssbaak.', '..kabbbbsbaak..', '...kkaaaaakk...', '.....kkkkk.....'],
+  galaxy: ['.......k.......', '......kyk......', '......kyk......', '.....kywhk.....', '.....kywhk.....', '..kkkywwyhkkk..', '.kyyywwwyyyhhk.', 'kywwwwwwwyyyhhk', '.kkyyywwyyhhkk.', '...kkyyyyhkk...', '...kyyyhyhhk...', '..kyyyhkhyhhk..', '..kyhhk.khhhk..', '.kyhkk...kkhhk.', '.kkk.......kkk.'],
+  sprout: ['.kkkk....kkkk..', 'kvvvgk..kvvvgk.', 'kvggggkkvggggsk', 'kgggggskgggggsk', '.kggggskggggsk.', '..kksgskgsskk..', '....kksgskk....', '......ksk......', '......ksk......', '..kkkkkskkkkk..', '.kllnnnnnnnndk.', 'klnnnnnnnnnnddk', '.kkkkkkkkkkkkk.'],
+  chest: ['..kkkkkkkkkkkk..', '.klllllllllllnk.', 'klnnnnnnnnnnnndk', 'klnnnnnnnnnnnndk', 'kddddddddddddddk', 'kkkkkkkyykkkkkkk', 'klllllkywklllllk', 'klnnnnkhokndnndk', 'klnnnnnkknnnnndk', 'klnnnnnnnnnnnndk', 'kddddddddddddddk', '.kkkkkkkkkkkkkk.'],
+  send: ['xx.........', 'xxxx.......', 'xxxxxx.....', 'xxxxxxxx...', 'xxxxxxxxxx.', 'xxxxxxxxxxx', 'xxxxxxxxxx.', 'xxxxxxxx...', 'xxxxxx.....', 'xxxx.......', 'xx.........'],
+  stop: ['xxxxxxxx', 'xxxxxxxx', 'xxxxxxxx', 'xxxxxxxx', 'xxxxxxxx', 'xxxxxxxx', 'xxxxxxxx', 'xxxxxxxx'],
+  plus: ['...xx...', '...xx...', '...xx...', 'xxxxxxxx', 'xxxxxxxx', '...xx...', '...xx...', '...xx...'],
+  detach: ['....kkkkkkkk', '....kwwwwwwk', '....kwkkkkwk', '....kwwwkkwk', 'kkkkkwwkwkwk', 'kwwwkwkwwkwk', 'kwwwkkwwwwwk', 'kwwwkkkkkkkk', 'kwwwwwwwk...', 'kwwwwwwwk...', 'klllllllk...', 'kkkkkkkkk...'],
+  less: ['xxxxxxxx', 'xxxxxxxx'],
+  trash: ['....kkkk....', '.kkkkeekkkk.', 'keeeeeeeerrk', 'kkkkkkkkkkkk', '.keerrrrrrk.', '.kekrkrkrrk.', '.kekrkrkrrk.', '.kekrkrkrrk.', '.kekrkrkrrk.', '.keerrrrrrk.', '..kkkkkkkk..'],
+  person: ['....kkkkk....', '...kwwyyyk...', '..kwyyyyyhk..', '..kwyyyyyhk..', '..kyyyyyyhk..', '...kyyyhhk...', '..kkkkkkkkk..', '.kcbbbbbbbak.', 'kcbbbbbbbbbak', 'kcbbbbbbbbbak', 'kbbbbbbbbbaak', 'kkkkkkkkkkkkk'],
+  bell: ['......kk......', '.....kyyk.....', '....kwyyhk....', '...kwyyyyhk...', '..kwyyyyyyhk..', '..kwyyyyyyhk..', '..kwyyyyyyhk..', '..kwyyyyyyhk..', '.kwyyyyyyyyhk.', 'kwyyyyyyyyyyhk', 'khhhhhhhhhhook', 'kkkkkkkkkkkkkk', '.....kyok.....', '......kk......'],
+  back: ['.....kkk.....', '....krrrk....', '...kerrrrk...', '..kerrrrrrk..', '.kerrrrrrrrk.', 'kkkkkkkkkkkkk', '.kwwwwwwwwlk.', '.kwwkkkwwwlk.', '.kwwkdkwwwlk.', '.kwwkdkwwwlk.', '.kkkkkkkkkkk.'],
+  arrow: Array.from({ length: 32 }, (_, y) => {
+    const wide = Math.max(1, Math.round((y < 16 ? y + 1 : 32 - y) * 1.25))
+    const inside = wide > 5 ? 'k' + (y < 16 ? 'w' : 'y') + 'y'.repeat(wide - 5) + (y < 16 ? 'yh' : 'ho') + 'k' : 'k'.repeat(wide)
+    return '.'.repeat(20 - wide) + inside
+  })
+}
+
+export function Icon({ name }: { name: keyof typeof ICONS }) {
   const rows = ICONS[name]
   const wide = Math.max(...rows.map((row) => row.length))
   return (
-    <svg className="icon" width={size} height={size} viewBox={`0 0 ${wide} ${rows.length}`} shapeRendering="crispEdges" aria-hidden="true">
-      {rows.flatMap((row, y) => [...row].map((char, x) => COLORS[char] && <rect key={`${x}-${y}`} x={x} y={y} width={1.02} height={1.02} fill={COLORS[char]} />))}
+    <svg className="icon" width={wide * GRID} height={rows.length * GRID} viewBox={`0 0 ${wide} ${rows.length}`} shapeRendering="crispEdges" aria-hidden="true">
+      {rows.flatMap((row, y) => [...row].map((char, x) => COLORS[char] && <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={COLORS[char]} />))}
     </svg>
   )
 }
 
-export function Portrait({ id, theme, size }: { id: SpeakerId; theme: number; size: number }) {
+/** Obrazek do powiadomień systemu: ten sam portret, równo powiększony. */
+export function portraitOf(id: ActorId, theme: number): HTMLCanvasElement {
+  const image = bust(id, theme, BUST.big)
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = BUST.big * 4
+  const ctx = canvas.getContext('2d')!
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+  return canvas
+}
+
+/** Portret postaci: do czatu, przycisków i powiadomień. */
+export function Portrait({ id, theme, size }: { id: ActorId; theme: number; size: keyof typeof BUST }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
-    const image = id === 'jesion' ? miniAsh(theme) : pearPortrait(id)
+    const image = bust(id, theme, BUST[size])
     const canvas = ref.current!
-    canvas.width = image.width
-    canvas.height = image.height
+    canvas.width = canvas.height = BUST[size]
     canvas.getContext('2d')!.drawImage(image, 0, 0)
-  }, [id, theme])
-  return <canvas ref={ref} className="portrait" style={{ height: size }} aria-hidden="true" />
+  }, [id, theme, size])
+  return <canvas ref={ref} className="portrait" style={{ width: BUST[size] * GRID, height: BUST[size] * GRID }} aria-hidden="true" />
 }
 
 /** Model i effort. Wybiera je Jesion, użytkownik tylko je widzi. */
@@ -52,7 +75,7 @@ export function BrainBadge({ agent, full = false }: { agent: AgentState; full?: 
       {full ? `${name} · effort ${EFFORT_NAMES[effort]}` : modelName(model)}
       <span className="meter" role="img" aria-label={`effort ${EFFORT_NAMES[effort]}`}>
         {EFFORTS.map((_, i) => (
-          <i key={i} data-on={i < level} style={{ height: 4 + i * 2 }} />
+          <i key={i} data-on={i < level} style={{ height: (3 + i) * GRID }} />
         ))}
       </span>
     </span>

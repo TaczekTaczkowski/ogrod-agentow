@@ -1,4 +1,4 @@
-import { blit, box, disc, layer, line, outlined, type Ctx } from './pixel'
+import { blit, box, disc, layer, line, outlined, type Ctx, FINE } from './pixel'
 
 const FUR = '#d9713a'
 const LIGHT = '#f2a263'
@@ -40,7 +40,7 @@ function head(c: Ctx, x: number, y: number): void {
 }
 
 function build(frame: Frame): HTMLCanvasElement {
-  const c = layer(W, H)
+  const c = layer(W, H, FINE)
   if (frame === 'runA' || frame === 'runB') {
     const stretch = frame === 'runA'
     tail(c, stretch ? [[10, 16, 2], [6, 14, 3], [3.8, 10.5, 3]] : [[10, 15, 2], [6.5, 11.5, 3], [6, 7.5, 3]])

@@ -1,5 +1,5 @@
-import type { Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
-import type { Limits, LimitWindow } from '../shared/types'
+import type { AccountInfo, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { AccountProblem, Limits, LimitWindow } from '../shared/types'
 import type { QueryFn } from './agent'
 
 interface RawWindow {
@@ -9,6 +9,15 @@ interface RawWindow {
 
 const toWindow = (raw: RawWindow | null | undefined): LimitWindow | null =>
   raw && raw.utilization !== null ? { percent: raw.utilization, resetsAt: raw.resets_at } : null
+
+/** Pracujemy tylko na logowaniu z planu Claude. */
+export function accountProblem(info: AccountInfo): AccountProblem | null {
+  const otherKey = info.apiKeySource && !['none', 'oauth'].includes(info.apiKeySource)
+  const otherProvider = info.apiProvider && info.apiProvider !== 'firstParty'
+  if (otherKey || otherProvider) return 'plan'
+  if (info.subscriptionType) return null
+  return (info.tokenSource ?? 'none') === 'none' ? 'login' : 'plan'
+}
 
 /** Limity planu z otwartej sesji. Funkcja SDK jest oznaczona jako próbna, więc jej brak to nie awaria. */
 export async function readLimits(query: Query): Promise<Limits | null> {
@@ -20,7 +29,7 @@ export async function readLimits(query: Query): Promise<Limits | null> {
 }
 
 /** Pyta o limity bez wysyłania wiadomości do Claude, więc samo sprawdzenie ich nie zużywa. */
-export async function fetchLimits(query: QueryFn, env: NodeJS.ProcessEnv, cwd: string): Promise<Limits | null> {
+export async function fetchLimits(query: QueryFn, env: NodeJS.ProcessEnv, cwd: string, onAccount: (problem: AccountProblem | null) => void): Promise<Limits | null> {
   const abort = new AbortController()
   const timeout = setTimeout(() => abort.abort(), 45_000)
   async function* silence(): AsyncGenerator<SDKUserMessage> {
@@ -31,6 +40,9 @@ export async function fetchLimits(query: QueryFn, env: NodeJS.ProcessEnv, cwd: s
       prompt: silence(),
       options: { cwd, env, abortController: abort, tools: [], settingSources: [], strictMcpConfig: true, persistSession: false }
     })
+    const problem = accountProblem(await session.accountInfo())
+    onAccount(problem)
+    if (problem) return null
     // Chwilowy brak internetu daje puste dane, więc próbujemy kilka razy.
     for (let attempt = 0; attempt < 4 && !abort.signal.aborted; attempt++) {
       if (attempt) await new Promise((resolve) => setTimeout(resolve, 5000))

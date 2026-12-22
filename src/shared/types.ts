@@ -7,6 +7,75 @@ export type AgentId = (typeof AGENT_IDS)[number]
 export const TREE_ID = 'jesion'
 export type SpeakerId = AgentId | typeof TREE_ID
 
+/** Gruszko BÓG: jeden na całą aplikację, stoi nad drzewami wszystkich ogrodów. */
+export const GOD_ID = 'gruszkobog'
+export const GOD_NAME = 'Gruszko BÓG'
+
+/** Bożek: osobny agent, prowadzi biuro, czyli pocztę i pliki Google. */
+export const OFFICE_ID = 'bozek'
+export const OFFICE_NAME = 'Bożek'
+export type ActorId = SpeakerId | typeof GOD_ID | typeof OFFICE_ID
+
+/** Usługi Google połączone z kontem Claude. */
+export const GOOGLE_IDS = ['gmail', 'drive', 'calendar'] as const
+export type GoogleId = (typeof GOOGLE_IDS)[number]
+export type GoogleLinks = Record<GoogleId, 'connected' | 'failed' | 'needs-auth' | 'pending' | 'disabled' | 'missing'>
+
+/** Mail streszczony przez bożka. */
+export interface Mail {
+  id: string
+  from: string
+  subject: string
+  when: string
+  summary: string
+  important: boolean
+  replied: boolean
+}
+
+export interface Doc {
+  name: string
+  kind: 'arkusz' | 'dokument' | 'prezentacja' | 'inny'
+  about: string
+  link: string | null
+}
+
+/** Wydarzenie z Kalendarza Google. */
+export interface Meeting {
+  id: string
+  title: string
+  /** RRRR-MM-DD */
+  day: string
+  /** Np. 14:00-15:00 albo cały dzień. */
+  time: string
+  place: string
+  about: string
+  /** Zaproszenie, na które użytkownik jeszcze nie odpowiedział. */
+  invite: boolean
+  link: string | null
+  /** Spotkanie wideo. */
+  meet: string | null
+}
+
+export const MEETING_WISHES = ['zmien', 'usun', 'przyjmij', 'odrzuc'] as const
+export type MeetingWish = (typeof MEETING_WISHES)[number]
+/** Na ile dni naprzód zagląda bożek. */
+export const CALENDAR_DAYS = [1, 7, 30] as const
+
+export interface Office {
+  open: boolean
+  /** null: jeszcze nie sprawdzono albo się nie udało. */
+  google: GoogleLinks | null
+  checking: boolean
+  /** null: bożek jeszcze nie zaglądał. */
+  mails: Mail[] | null
+  docs: Doc[] | null
+  meetings: Meeting[] | null
+}
+
+/** Jak często Gruszko BÓG pyta użytkownika. */
+export const GOD_MODES = ['rozkaz', 'rownowaga', 'narada'] as const
+export type GodMode = (typeof GOD_MODES)[number]
+
 export const AGENT_NAMES: Record<SpeakerId, string> = {
   klapsa: 'Klapsa',
   lukasowka: 'Lukasówka',
@@ -36,8 +105,8 @@ export function modelName(id: string): string {
 
 export interface ChatMessage {
   id: number
-  /** me: użytkownik, tree: polecenie od Jesiona, agent: ta postać, note: co aplikacja zrobiła, error: problem */
-  from: 'me' | 'tree' | 'agent' | 'note' | 'error'
+  /** me: użytkownik, tree: polecenie od Jesiona, god: rozkaz od Gruszko BOGA, agent: ta postać, note: co aplikacja zrobiła, error: problem */
+  from: 'me' | 'tree' | 'god' | 'agent' | 'note' | 'error'
   text: string
 }
 
@@ -47,6 +116,10 @@ export interface Ask {
   question: string
   /** Pełna treść komendy albo zmiany w pliku. */
   detail: string
+  /** Gotowe odpowiedzi, gdy to pytanie, a nie zgoda. */
+  options?: string[]
+  /** O to zawsze pytamy, nawet przy automatycznym zezwalaniu. */
+  manual?: boolean
 }
 
 export interface AgentState {
@@ -72,6 +145,44 @@ export interface GardenInfo {
   theme: number
   working: number
   asks: number
+  /** Ogród wykonuje teraz rozkaz Gruszko BOGA. */
+  mission: boolean
+}
+
+/** Powiadomienie. Obrazek zależy od tego, kto je wysyła: drzewo ogrodu albo Gruszko BÓG. */
+export interface Notice {
+  id: number
+  at: number
+  who: typeof TREE_ID | typeof GOD_ID | typeof OFFICE_ID
+  kind: 'done' | 'ask' | 'error'
+  title: string
+  text: string
+  garden: string | null
+  theme: number
+  /** Kogo pokazać po kliknięciu. */
+  speaker: SpeakerId
+}
+
+export interface Commit {
+  id: string
+  author: string
+  at: string
+  text: string
+}
+
+export interface GitInfo {
+  path: string
+  name: string
+  repo: boolean
+  branch: string
+  /** Pliki, których nie ma jeszcze w commicie. */
+  changes: number
+  /** Commity, których nie ma jeszcze na serwerze. */
+  ahead: number
+  remote: string | null
+  link: string | null
+  commits: Commit[]
+  error: string | null
 }
 
 export interface Skill {
@@ -106,13 +217,65 @@ export interface Gift {
   text: string
 }
 
+export type AccountProblem = 'login' | 'plan'
+
+/** Miejsce, w którym użytkownik postawił bożka: na dole pulpitu albo na chmurce w górnym rogu. */
+export interface Perch {
+  side: 'left' | 'right'
+  cloud: boolean
+  /** Odległość od tego boku ekranu, w pikselach CSS. */
+  offset: number
+}
+
+/** Rozmiary i miejsca ustawione przez użytkownika. */
+export interface Layout {
+  /** Okienko rozmowy z bożkiem. */
+  chat: { w: number; h: number }
+  /** Szerokość panelu rozmowy z boku okna. Brak: domyślna. */
+  side: number | null
+  /** Brak: bożek mieszka w prawym rogu i spaceruje. */
+  perch: Perch | null
+}
+
+/** Rozmowa odłączona do osobnego okna. */
+export interface Talk {
+  who: ActorId
+  /** Tekst zaczęty przed odłączeniem. */
+  draft: string
+  /** Użytkownik właśnie patrzy na to okno. */
+  focused: boolean
+}
+
+/** Czy użytkownik właśnie czyta w osobnym oknie rozmowę, której dotyczy powiadomienie. */
+export function isRead(notice: Notice, talk: Talk | null, active: string | null): boolean {
+  if (!talk?.focused) return false
+  return notice.garden ? notice.garden === active && notice.speaker === talk.who : notice.who === talk.who
+}
+
 export interface AppState {
+  /** Skrót klawiszowy do spojrzenia na ekran. Null: wszystkie były zajęte. */
+  lookKey: string | null
+  /** Automatyczne zezwalanie: postacie w ogrodach nie pytają o zgodę. */
+  autoAllow: boolean
+  layout: Layout
+  talk: Talk | null
   /** Folder, w którym leżą projekty. */
   root: string
   gardens: GardenInfo[]
   active: string | null
   /** Postacie w wybranym ogrodzie. */
   agents: Record<SpeakerId, AgentState>
+  god: AgentState
+  bozek: AgentState
+  office: Office
+  godMode: GodMode
+  /** Czy bożek stoi na pulpicie. */
+  helper: boolean
+  /** Użytkownik jest w aplikacji, więc bożek przeszedł z pulpitu na jej ekran. */
+  visiting: boolean
+  notices: Notice[]
+  /** Rośnie po każdej zmianie, która mogła ruszyć pliki albo commity. */
+  gitVersion: number
   library: Skill[]
   /** Skille, które gruszka ma, i te z nich, które są włączone. */
   owned: Record<AgentId, string[]>
@@ -123,6 +286,8 @@ export interface AppState {
   costUsd: number
   limits: Limits | null
   limitsStatus: 'loading' | 'ready' | 'unavailable'
+  /** Co przeszkadza w pracy: brak logowania albo logowanie bez planu. Sprawdzane zaraz po starcie. */
+  accountProblem: AccountProblem | null
 }
 
 /** Planeta w Galaktyce, czyli repozytorium ze skillami. */
@@ -153,7 +318,7 @@ export interface Added {
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
-export type AccountId = 'claude' | 'github'
+export type AccountId = 'claude' | 'github' | 'google'
 
 export interface Account {
   connected: boolean
@@ -161,9 +326,65 @@ export interface Account {
   detail: string
 }
 
-export type Accounts = Record<AccountId, Account>
+/** Google sprawdza biuro, bo trwa to dłużej. */
+export type Accounts = Record<Exclude<AccountId, 'google'>, Account>
+
+/** Miejsce w aplikacji: ogród i rozmówca, a bez ogrodu niebo. */
+export type OpenTarget = Pick<Notice, 'garden'> & Partial<Pick<Notice, 'speaker'>>
+
+/** Punkt na ekranie, na który skacze bożek: odległość od prawej i dolnej krawędzi jego okna. */
+export interface Leap {
+  right: number
+  bottom: number
+  /** Ile razy bożek w biurze jest większy niż na pulpicie. */
+  scale: number
+  /** Wraca z biura na pulpit. */
+  back: boolean
+}
+
+/** Fragment ekranu, w ułamkach jego szerokości i wysokości. */
+export interface Area {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** Tak zaczyna się w czacie polecenie ze zdjęciem ekranu. */
+export const LOOK = 'Spójrz na ekran: '
 
 export interface GardenApi {
+  /** Robi zdjęcie ekranu i otwiera na nim okienko z poleceniem. */
+  openLook(): Promise<void>
+  lookImage(): Promise<Uint8Array>
+  /** Zdjęcie narysowane, okno może się pokazać. */
+  lookReady(): Promise<void>
+  /** Wysyła bożkowi zdjęcie albo jego fragment razem z poleceniem. */
+  lookSend(area: Area | null, wish: string): Promise<void>
+  lookClose(): Promise<void>
+  /** Bożek na pulpicie ma otworzyć rozmowę z odpowiedzią. */
+  onTalk(listener: () => void): () => void
+  openOffice(): Promise<void>
+  /** Biuro: scena gotowa, bożek ma wylądować w tym miejscu okna. */
+  officeReady(x: number, y: number, scale: number): Promise<void>
+  onLanded(listener: () => void): () => void
+  /** Bożek na pulpicie: skok do biura albo z powrotem. */
+  onLeap(listener: (leap: Leap) => void): () => void
+  palLanded(): Promise<void>
+  /** Bożek ma się pojawić albo zniknąć. */
+  onShow(listener: (on: boolean) => void): () => void
+  /** Zniknął, można zamknąć okno. */
+  palGone(): Promise<void>
+  checkGoogle(): Promise<void>
+  checkMail(): Promise<void>
+  replyMail(id: string, hint: string): Promise<void>
+  readMail(id: string): Promise<void>
+  ignoreMail(id: string): Promise<void>
+  findDocs(what: string): Promise<void>
+  openDoc(link: string): Promise<void>
+  checkCalendar(days: number): Promise<void>
+  addMeeting(text: string): Promise<void>
+  changeMeeting(id: string, wish: MeetingWish, hint?: string): Promise<void>
   accounts(): Promise<Accounts>
   /** Otwiera oficjalne logowanie w osobnym oknie. */
   connect(id: AccountId): Promise<void>
@@ -175,9 +396,36 @@ export interface GardenApi {
   addGarden(): Promise<boolean>
   selectGarden(path: string): Promise<void>
   removeGarden(path: string): Promise<void>
-  send(who: SpeakerId, text: string): Promise<void>
-  answer(askId: string, allow: boolean): Promise<void>
-  stop(who: SpeakerId): Promise<void>
+  send(who: ActorId, text: string): Promise<void>
+  /** Zgoda (true albo false) lub numer wybranej odpowiedzi. */
+  answer(askId: string, answer: boolean | number): Promise<void>
+  stop(who: ActorId): Promise<void>
+  setGodMode(mode: GodMode): Promise<void>
+  setAutoAllow(on: boolean): Promise<void>
+  readGit(): Promise<GitInfo[]>
+  commit(path: string, message: string): Promise<Result<string>>
+  push(path: string): Promise<Result<string>>
+  openRepo(path: string): Promise<void>
+  /** Obrazki do powiadomień Windows, narysowane przez ekran. */
+  setHelper(on: boolean): Promise<void>
+  /** Bożek: czy okno ma łapać kliknięcia. */
+  palSolid(on: boolean): Promise<void>
+  palMenu(): Promise<void>
+  /** Bożek: okno na cały ekran na czas przeciągania albo zmiany rozmiaru. */
+  palWide(on: boolean): Promise<void>
+  /** Bożek: tu go postawiono. */
+  palPerch(perch: Perch): Promise<void>
+  setSizes(sizes: { chat?: Layout['chat']; side?: number }): Promise<void>
+  /** Otwiera rozmowę w osobnym oknie. */
+  openTalk(who: ActorId, draft?: string): Promise<void>
+  /** Zmienia rozmówcę w osobnym oknie, bez wyciągania go na wierzch. */
+  turnTalk(who: ActorId): Promise<void>
+  closeTalk(): Promise<void>
+  /** Bożek: pokazuje aplikację, opcjonalnie w miejscu z powiadomienia. */
+  openApp(target: OpenTarget | null): Promise<void>
+  setIcons(icons: Record<string, string>): Promise<void>
+  /** Użytkownik kliknął powiadomienie Windows. */
+  onNotice(listener: (notice: OpenTarget) => void): () => void
   /** Włącza albo wyłącza skill. Włączenie skilla z szopy od razu daje go gruszce. */
   setSkill(agent: AgentId, skill: string, on: boolean): Promise<void>
   plant(): Promise<void>

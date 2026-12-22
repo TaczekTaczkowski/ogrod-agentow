@@ -3,7 +3,7 @@ import { TREE_ID, type AgentId, type AgentState, type AppState, type SpeakerId }
 import { JESION, type AgentCard } from './data'
 import { BrainBadge } from './Icon'
 import { layout, World } from './world/world'
-import { SCALE } from './world/pixel'
+import { grid, SCALE } from './world/pixel'
 
 const STATUS = { idle: 'Odpoczywa', queued: 'Czeka w kolejce', waiting: 'Czeka na zgodę' }
 const pick = (list: string[]) => list[Math.floor(Math.random() * list.length)]
@@ -60,6 +60,8 @@ export function Garden({ state, agents, selected, theme, command, gift, onSelect
     worldRef.current = world
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect
+      // Zamykany albo zwinięty ekran ma rozmiar zero, a tego nie da się narysować.
+      if (!width || !height) return
       setSize({ width, height })
       world.resize(width, height)
     })
@@ -143,7 +145,7 @@ export function Garden({ state, agents, selected, theme, command, gift, onSelect
           className="ash"
           data-status={state.agents.jesion.status}
           aria-pressed={selected === TREE_ID}
-          style={{ left: spots.jesion.x * SCALE, top: (spots.jesion.y - 60) * SCALE }}
+          style={{ left: grid(spots.jesion.x * SCALE), top: grid((spots.jesion.y - 60) * SCALE) }}
           onClick={() => {
             onSelect(TREE_ID)
             worldRef.current?.jesion('laugh', 1.6)
@@ -161,7 +163,7 @@ export function Garden({ state, agents, selected, theme, command, gift, onSelect
               className="agent"
               data-agent={agent.id}
               data-status={status}
-              style={{ left: spot.x * SCALE + 22, top: spot.y * SCALE + 30 }}
+              style={{ left: grid(spot.x * SCALE + 22), top: grid(spot.y * SCALE + 30) }}
               aria-pressed={agent.id === selected}
               onPointerDown={(event) => {
                 event.currentTarget.setPointerCapture(event.pointerId)

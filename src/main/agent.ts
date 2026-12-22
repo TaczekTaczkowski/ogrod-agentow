@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs'
-import { isAbsolute, relative, resolve as resolvePath, sep } from 'node:path'
+import { existsSync, realpathSync } from 'node:fs'
+import { dirname, isAbsolute, relative, resolve as resolvePath, sep } from 'node:path'
 import type {
   CanUseTool,
   HookCallback,
@@ -9,8 +9,8 @@ import type {
   SDKMessage,
   SDKUserMessage
 } from '@anthropic-ai/claude-agent-sdk'
-import { EFFORTS, type AgentState, type Ask, type Brain, type ChatMessage, type Limits, type SpeakerId } from '../shared/types.ts'
-import { readLimits } from './limits.ts'
+import { EFFORTS, GOD_ID, OFFICE_ID, TREE_ID, type ActorId, type AgentState, type Ask, type Brain, type ChatMessage, type Limits } from '../shared/types.ts'
+import { accountProblem, readLimits } from './limits.ts'
 import { persona } from './personas.ts'
 import type { Slots } from './slots.ts'
 
@@ -73,6 +73,8 @@ const NO_CONSENT = new Set([...READ_ONLY, 'Skill'])
 
 /** Narzędzia Jesiona tylko przydzielają pracę w aplikacji. Każda komenda gruszki i tak czeka na zgodę. */
 const TREE_TOOLS = 'mcp__ogrodnik__'
+/** Nazwa zestawu własnych narzędzi. */
+const OWN_TOOLS: Partial<Record<ActorId, string>> = { [TREE_ID]: 'ogrodnik', [GOD_ID]: 'niebiosa', [OFFICE_ID]: 'biuro' }
 
 /** Skill mógłby uruchomić komendę już przy wczytywaniu. Nie pozwalamy na to nigdy. */
 const noSkillCommands: HookCallback = async () => ({
@@ -89,6 +91,9 @@ const alwaysAsk: HookCallback = async (input) =>
     ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask' } }
     : {}
 
+/** Komendy, które wysyłają coś na GitHuba. */
+const SENDS_OUT = /\bgit(\.exe)?\b[^\n;&|]*\bpush\b|\bgh(\.exe)?\s/i
+
 /** Czy wskazany plik leży w podanym folderze. */
 function inside(folder: string, path: unknown): boolean {
   if (typeof path !== 'string' || !isAbsolute(path)) return false
@@ -96,7 +101,43 @@ function inside(folder: string, path: unknown): boolean {
   return rest !== '..' && !rest.startsWith(`..${sep}`) && !isAbsolute(rest)
 }
 
+/** Zmiana zwykłego pliku projektu. Ukryte pliki i foldery (.git, .env, .claude) i dowiązania na zewnątrz zawsze pytają. */
+function plainFile(folder: string, path: unknown): boolean {
+  if (!inside(folder, path)) return false
+  const target = resolvePath(path as string)
+  if (relative(folder, target).split(sep).some((part) => part.startsWith('.') || part.includes(':'))) return false
+  try {
+    let real = target
+    while (!existsSync(real)) real = dirname(real)
+    return inside(realpathSync(folder), realpathSync(real))
+  } catch {
+    return false
+  }
+}
+
+/** Zdjęcie do wiadomości, w base64. */
+export interface Picture {
+  type: 'image/png' | 'image/jpeg'
+  data: string
+}
+
+export interface Task {
+  text: string
+  /** Kto prosi. note: aplikacja budzi Gruszko BOGA po skończonym rozkazie. */
+  from: 'me' | 'tree' | 'god' | 'note'
+  brain: Brain
+  /** Zadanie pochodzi z rozkazu Gruszko BOGA. */
+  divine: boolean
+  /** Krótsza wersja do czatu. */
+  shown?: string
+  /** Zdjęcie ekranu. Taka rozmowa nie zapisuje się na dysku. */
+  picture?: Picture
+}
+
 interface Run {
+  /** Ze zdjęciem: SDK nie zapisuje tej rozmowy. */
+  secret: boolean
+  divine: boolean
   query: Query | null
   abort: AbortController
   /** Zamyka wejście rozmowy, dzięki czemu proces SDK kończy pracę. */
@@ -106,7 +147,7 @@ interface Run {
 }
 
 export interface AgentContext {
-  id: SpeakerId
+  id: ActorId
   folder: string
   query: QueryFn
   env: NodeJS.ProcessEnv
@@ -118,23 +159,50 @@ export interface AgentContext {
   skillName: (used: string) => string | undefined
   /** Model i effort, które ostatnio wybrał Jesion. */
   brain: () => Brain
-  /** Własne narzędzia (ma je tylko Jesion). Nowy zestaw na każdą rozmowę. */
+  /** Własne narzędzia. Nowy zestaw na każdą rozmowę. */
   tools?: () => McpSdkServerConfigWithInstance
+  /** Dodatkowe foldery do czytania. */
+  folders?: () => string[]
+  /** Czy zadania z rozkazu mogą teraz zmieniać pliki projektu bez pytania. */
+  freeEdits: () => boolean
+  /** Użytkownik włączył automatyczne zezwalanie. */
+  autoAllow?: () => boolean
+  /** Usługi z konta Claude (Google). Ma je tylko bożek, a zwykłych narzędzi do plików i komend nie dostaje. */
+  services?: { blocked: () => string[]; wait: (query: Query, signal: AbortSignal) => Promise<string> }
+  /** Decyzja o narzędziu: wykonać, odmówić albo zapytać użytkownika. */
+  decide?: (tool: string, input: Record<string, unknown>, server?: { name: string; source: string }) => Promise<'allow' | { deny: string } | Omit<Ask, 'id'>>
+  onAsk: (question: string, ask: Ask) => void
+  /** Może wejść do pracy ponad limit, bo miejsca zajmują gruszki, które czekają na jego decyzję. */
+  skipQueue?: () => boolean
+  /** Skończone zadanie, a w kolejce nic nie czeka. */
+  onFinish: () => void
   onChange: () => void
   onCost: (usd: number) => void
   onLimits: (limits: Limits) => void
   /** Limit planu się skończył: trzeba zatrzymać wszystkie gruszki. */
   onLimitReached: (text: string) => void
+  /** Skończona wiadomość, do zapisania w pliku rozmów. */
+  onMessage?: (message: ChatMessage) => void
+}
+
+/** Kto rozstrzygnął zgodę zamiast użytkownika i dlaczego. */
+export interface Judge {
+  name: string
+  reason: string
 }
 
 let nextId = 1
 
 export class Agent {
   private state: AgentState
-  private pending = new Map<string, (allow: boolean, byUser?: boolean) => void>()
+  private pending = new Map<string, (answer: boolean | number, byUser?: boolean, judge?: Judge) => void>()
   private run: Run | null = null
   private sessionId: string | undefined
-  private backlog: Array<{ text: string; brain: Brain }> = []
+  /** Rozmowy ze zdjęciami nie ma w historii SDK, więc przy następnej wiadomości przypominamy ją słowami. */
+  private recall = ''
+  private backlog: Task[] = []
+  /** Ostatnia wiadomość zapisana już w pliku rozmów. */
+  private written = 0
   private readonly context: AgentContext
 
   constructor(context: AgentContext) {
@@ -150,18 +218,33 @@ export class Agent {
   }
 
   /** Zwraca true, jeśli to pytanie należało do tej gruszki. */
-  answer(askId: string, allow: boolean): boolean {
+  answer(askId: string, answer: boolean | number, judge?: Judge): boolean {
     const settle = this.pending.get(askId)
-    settle?.(allow)
+    settle?.(answer, true, judge)
     return settle !== undefined
   }
 
-  /** Polecenie od Jesiona. Zajęta gruszka zrobi je po obecnym zadaniu. */
-  assign(text: string, brain: Brain): void {
+  /** Po włączeniu automatycznego zezwalania przepuszcza to, co już czeka. */
+  allowWaiting(): void {
+    for (const ask of this.state.asks) if (this.mayPass(ask)) this.pending.get(ask.id)?.(true)
+  }
+
+  /** Pytania z odpowiedziami, usługi Google i wysyłka na GitHuba zawsze czekają na użytkownika. */
+  private mayPass(ask: Omit<Ask, 'id'>): boolean {
+    return !ask.options && !ask.manual && !this.context.services && (this.context.autoAllow?.() ?? false)
+  }
+
+  /** Czy obecne zadanie pochodzi z rozkazu Gruszko BOGA. */
+  get divine(): boolean {
+    return this.run?.divine ?? false
+  }
+
+  /** Polecenie z góry. Zajęta postać zrobi je po obecnym zadaniu. */
+  assign(task: Task): void {
     if (this.run) {
-      this.backlog.push({ text, brain })
+      this.backlog.push(task)
       this.update({ backlog: this.backlog.length })
-    } else void this.send(text, 'tree', brain)
+    } else void this.work(task)
   }
 
   /** Dopisuje do rozmowy informację od aplikacji. */
@@ -198,36 +281,49 @@ export class Agent {
   dispose(): void {
     this.clearBacklog()
     this.denyAll()
+    this.writeDown()
     this.run?.abort.abort()
   }
 
-  async send(text: string, from: 'me' | 'tree' = 'me', brain: Brain = this.context.brain()): Promise<void> {
-    const { id, folder, query, env, slots, plugins, skills, tools } = this.context
+  send(text: string): Promise<void> {
+    return this.work({ text, from: 'me', brain: this.context.brain(), divine: false })
+  }
+
+  private async work({ text, from, brain, divine, shown, picture }: Task): Promise<void> {
+    const { id, folder, query, env, slots, plugins, skills, tools, services } = this.context
     if (this.run || !text.trim()) return
 
     let finish = () => {}
     const finished = new Promise<void>((resolve) => (finish = resolve))
     let release = (_go: boolean) => {}
     const released = new Promise<boolean>((resolve) => (release = resolve))
-    const run: Run = { query: null, abort: new AbortController(), finish, ended: false }
+    const run: Run = { divine, secret: !!picture, query: null, abort: new AbortController(), finish, ended: false }
     run.abort.signal.addEventListener('abort', () => {
       release(false)
       finish()
     })
     this.run = run
-    this.say(from, text.trim())
+    this.say(from, (shown ?? text).trim())
     this.update({ status: 'queued', outcome: 'none', brain, usedModel: null })
+    const asked = nextId
+    const { recall } = this
 
+    const sent = () => (this.recall = '')
     // Wiadomość wychodzi dopiero po sprawdzeniu, że używamy logowania z planu.
     async function* prompt(): AsyncGenerator<SDKUserMessage> {
       if (!(await released)) return
-      yield { type: 'user', message: { role: 'user', content: text.trim() }, parent_tool_use_id: null }
+      const note = services && run.query ? await services.wait(run.query, run.abort.signal) : ''
+      if (run.ended) return
+      const words = `${recall}${text.trim()}${note}`
+      const content = picture ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: picture.type, data: picture.data } }, { type: 'text' as const, text: words }] : words
+      if (!picture) sent()
+      yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null }
       await finished
     }
 
     let freeSlot: (() => void) | null = null
     try {
-      freeSlot = await slots.acquire(run.abort.signal, id === 'jesion')
+      freeSlot = await slots.acquire(run.abort.signal, id in OWN_TOOLS, this.context.skipQueue)
       if (!freeSlot || run.ended) return
       if (!existsSync(folder)) return this.halt(run, TEXT.noFolder)
       this.update({ status: 'working' })
@@ -237,20 +333,23 @@ export class Agent {
           cwd: folder,
           env,
           resume: this.sessionId,
+          ...(picture && { persistSession: false }),
           abortController: run.abort,
           maxBudgetUsd: 1,
           model: brain.model,
           effort: brain.effort,
-          tools: tools ? [...READ_ONLY] : TOOLS,
-          ...(tools && { mcpServers: { ogrodnik: tools() } }),
+          tools: services ? ['ToolSearch'] : tools ? [...READ_ONLY] : TOOLS,
+          ...(services && { disallowedTools: services.blocked() }),
+          ...(tools && { mcpServers: { [OWN_TOOLS[id]!]: tools() } }),
+          additionalDirectories: this.context.folders?.() ?? [],
           permissionMode: 'default',
           canUseTool: this.askUser,
           hooks: { PreToolUse: [{ hooks: [alwaysAsk, this.noteEffort] }], PreSkillShellCommand: [{ hooks: [noSkillCommands] }] },
           // Ustawienia z dysku mogłyby same zezwalać na komendy albo podstawić klucz API.
           settingSources: [],
-          strictMcpConfig: true,
+          strictMcpConfig: !services,
           includePartialMessages: true,
-          systemPrompt: { type: 'preset', preset: 'claude_code', append: persona(id) },
+          systemPrompt: services ? persona(id) : { type: 'preset', preset: 'claude_code', append: persona(id) },
           plugins: plugins.map((path) => ({ type: 'local' as const, path, skipMcpDiscovery: true })),
           skills: skills()
         }
@@ -258,11 +357,8 @@ export class Agent {
       const account = run.query.accountInfo()
       account.then(
         (info) => {
-          const otherKey = info.apiKeySource && !['none', 'oauth'].includes(info.apiKeySource)
-          const otherProvider = info.apiProvider && info.apiProvider !== 'firstParty'
-          if (otherKey || otherProvider) this.halt(run, TEXT.notPlan)
-          else if (!info.subscriptionType && (info.tokenSource ?? 'none') === 'none') this.halt(run, TEXT.login)
-          else if (!info.subscriptionType) this.halt(run, TEXT.notPlan)
+          const problem = accountProblem(info)
+          if (problem) this.halt(run, problem === 'login' ? TEXT.login : TEXT.notPlan)
           else release(!run.ended)
         },
         () => release(false)
@@ -278,6 +374,11 @@ export class Agent {
       if (!run.ended) this.fail(`Coś poszło nie tak: ${error instanceof Error ? error.message : String(error)}`)
     } finally {
       release(false)
+      this.writeDown()
+      if (picture) {
+        const answer = this.state.messages.filter((message) => message.id >= asked && message.from === 'agent').map((message) => message.text).join('\n')
+        if (answer) this.recall = `${recall}[Wcześniej użytkownik pokazał Ci zdjęcie ekranu, którego już nie widzisz. Napisał: ${JSON.stringify(shown ?? text)}. Twoja odpowiedź: ${JSON.stringify(answer.slice(0, 4000))}]\n\n`.slice(-9000)
+      }
       finish()
       this.denyAll()
       this.run = null
@@ -286,8 +387,8 @@ export class Agent {
       const next = this.backlog.shift()
       if (next !== undefined) {
         this.update({ backlog: this.backlog.length })
-        void this.send(next.text, 'tree', next.brain)
-      }
+        void this.work(next)
+      } else this.context.onFinish()
     }
   }
 
@@ -313,36 +414,57 @@ export class Agent {
     return {}
   }
 
-  private askUser: CanUseTool = (tool, input, { signal, mcpServer }) =>
-    new Promise((resolve) => {
-      if (signal.aborted || !this.run || this.run.ended) {
-        resolve({ behavior: 'deny', message: TEXT.denied })
-        return
-      }
-      // Instrukcje z własnej szopy może czytać bez pytania. Własne narzędzia Jesiona też nie pytają.
-      const target = input.file_path ?? input.path
-      const ownSkill = READ_ONLY.has(tool) && this.context.plugins.some((path) => inside(resolvePath(path), target))
-      if (ownSkill || (tool.startsWith(TREE_TOOLS) && mcpServer?.source === 'sdk')) {
-        resolve({ behavior: 'allow', updatedInput: input })
-        return
-      }
-      const ask: Ask = { id: `zgoda-${nextId++}`, ...describe(tool, input) }
-      const settle = (allow: boolean, byUser = true) => {
+  private askUser: CanUseTool = async (tool, input, { signal, mcpServer }) => {
+    const run = this.run
+    const deny = (message = TEXT.denied) => ({ behavior: 'deny' as const, message })
+    if (signal.aborted || !run || run.ended) return deny()
+    const allow = { behavior: 'allow' as const, updatedInput: input }
+    // Instrukcje z własnej szopy może czytać bez pytania. Własne narzędzia Jesiona też nie pytają.
+    const target = input.file_path ?? input.path
+    if (READ_ONLY.has(tool) && this.context.plugins.some((path) => inside(resolvePath(path), target))) return allow
+    const own = mcpServer?.source === 'sdk'
+    if (own && tool.startsWith(TREE_TOOLS)) return allow
+    if ((tool === 'Edit' || tool === 'Write') && run.divine && this.context.freeEdits() && plainFile(this.context.folder, target)) {
+      this.say('note', `Zmienia plik: ${relative(this.context.folder, String(target))}`)
+      return allow
+    }
+    let question: Omit<Ask, 'id'> = describe(tool, input)
+    if ((own || this.context.services) && this.context.decide) {
+      const verdict = await this.context.decide(tool, input, mcpServer)
+      if (verdict === 'allow') return allow
+      if ('deny' in verdict) return deny(verdict.deny)
+      question = { ...verdict, detail: reveal(verdict.detail) }
+      if (signal.aborted || run.ended) return deny()
+    }
+    if (typeof input.command === 'string' && SENDS_OUT.test(input.command)) question.manual = true
+    if (this.mayPass(question)) {
+      // W rozmowie zostaje ślad. Komenda w całości, a przy pliku sama ścieżka.
+      this.say('note', `Zezwolono automatycznie: ${typeof input.command === 'string' ? question.detail : question.detail.split('\n')[0]}`)
+      return allow
+    }
+    return new Promise((resolve) => {
+      const ask: Ask = { id: `zgoda-${nextId++}`, ...question }
+      const settle = (answer: boolean | number, byUser = true, judge?: Judge) => {
+        const choice = typeof answer === 'number' ? ask.options?.[answer] : undefined
+        // Pytanie z odpowiedziami przyjmuje numer, a zgoda tylko tak albo nie.
+        if (typeof answer === 'number' ? choice === undefined : ask.options && answer) return
         if (!this.pending.delete(ask.id)) return
         const asks = this.state.asks.filter((other) => other.id !== ask.id)
         this.update({ asks, status: asks.length ? 'waiting' : 'working' })
-        if (byUser) this.say('note', `${allow ? 'Zezwolono' : 'Odrzucono'}: ${ask.detail.split('\n')[0]}`)
-        resolve(
-          allow ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: TEXT.denied }
-        )
+        if (judge) this.say('note', `${judge.name} ${answer ? 'zezwolił' : 'odrzucił'}: ${ask.detail.split('\n')[0]}\nPowód: ${judge.reason}`)
+        else if (byUser) this.say('note', choice ? `${ask.detail}\nTwoja odpowiedź: ${choice}` : `${answer ? 'Zezwolono' : 'Odrzucono'}: ${ask.detail.split('\n')[0]}`)
+        if (choice) resolve({ behavior: 'allow', updatedInput: { ...input, wybor: choice } })
+        else resolve(answer ? allow : deny(ask.options ? 'Użytkownik odpowie w czacie. Zakończ turę i poczekaj na jego wiadomość.' : judge ? `${judge.name} odrzucił tę akcję. Powód: ${judge.reason} Nie wykonuj jej innym sposobem.` : TEXT.denied))
       }
       this.pending.set(ask.id, settle)
       signal.addEventListener('abort', () => settle(false, false))
       this.update({ asks: [...this.state.asks, ask], status: 'waiting' })
+      this.context.onAsk(ask.question, ask)
     })
+  }
 
   private handle(message: SDKMessage, run: Run): void {
-    if ('session_id' in message && message.session_id) this.sessionId = message.session_id
+    if (!run.secret && 'session_id' in message && message.session_id) this.sessionId = message.session_id
 
     switch (message.type) {
       case 'system':
@@ -424,10 +546,22 @@ export class Agent {
     for (const settle of [...this.pending.values()]) settle(false, false)
   }
 
+  /** Oddaje do zapisu wiadomości, do których nic się już nie dopisze. */
+  private writeDown(): void {
+    for (const message of this.state.messages) {
+      if (message.id <= this.written || !message.text) continue
+      this.written = message.id
+      this.context.onMessage?.(message)
+    }
+  }
+
   private say(from: ChatMessage['from'], text: string): void {
+    this.writeDown()
     // Pusty dymek po przerwanej odpowiedzi nie jest potrzebny.
     const messages = this.state.messages.filter((m) => m.text !== '')
     this.update({ messages: [...messages, { id: nextId++, from, text }] })
+    // Odpowiedź agenta jeszcze rośnie, reszta jest od razu cała.
+    if (from !== 'agent') this.writeDown()
   }
 
   private append(text: string): void {

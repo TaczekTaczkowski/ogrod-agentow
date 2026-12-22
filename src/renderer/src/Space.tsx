@@ -1,11 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { AGENT_IDS, AGENT_NAMES, type AppState, type GardenInfo, type Offer, type Repo } from '../../shared/types'
-import { Accounts } from './Accounts'
 import { Icon } from './Icon'
 import { GalaxyScene, PlanetScene, planetSpots, repoSpots } from './world/space'
 
 /** Podłącza scenę do płótna i pilnuje rozmiaru okna. */
-function useScene<T extends PlanetScene | GalaxyScene>(create: (canvas: HTMLCanvasElement) => T): {
+export function useScene<T extends { resize(width: number, height: number): void; destroy(): void }>(create: (canvas: HTMLCanvasElement) => T): {
   canvas: RefObject<HTMLCanvasElement | null>
   scene: RefObject<T | null>
   size: { width: number; height: number }
@@ -18,6 +17,8 @@ function useScene<T extends PlanetScene | GalaxyScene>(create: (canvas: HTMLCanv
     scene.current = made
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect
+      // Zamykany albo zwinięty ekran ma rozmiar zero, a tego nie da się narysować.
+      if (!width || !height) return
       setSize({ width, height })
       made.resize(width, height)
     })
@@ -31,7 +32,7 @@ function useScene<T extends PlanetScene | GalaxyScene>(create: (canvas: HTMLCanv
   return { canvas, scene, size }
 }
 
-function gardenStatus(garden: GardenInfo): string {
+export function gardenStatus(garden: GardenInfo): string {
   if (garden.asks) return 'Czeka na zgodę'
   if (garden.working) return `Pracuje: ${garden.working}`
   return 'Spokój'
@@ -41,7 +42,7 @@ function gardenStatus(garden: GardenInfo): string {
 const PAGE = 7
 
 /** Planeta: każde drzewo to osobny ogród, czyli projekt. */
-export function PlanetScreen({ state, onEnter, onGalaxy }: { state: AppState; onEnter: () => void; onGalaxy: () => void }) {
+export function PlanetScreen({ state, extras, guest, onEnter }: { state: AppState; extras: ReactNode; guest: ReactNode; onEnter: () => void }) {
   const { canvas, scene, size } = useScene((element) => new PlanetScene(element))
   const [hovered, setHovered] = useState(-1)
   const [naming, setNaming] = useState(false)
@@ -77,21 +78,14 @@ export function PlanetScreen({ state, onEnter, onGalaxy }: { state: AppState; on
   return (
     <main className="space">
       <canvas ref={canvas} className="scene" aria-hidden="true" />
+      {guest}
       <header className="topbar">
         <div className="topbar-side">
           <h1>Wybierz ogród</h1>
           <p className="space-hint">{state.root}</p>
         </div>
         <div className="topbar-actions topbar-right">
-          {state.active && (
-            <button className="pb light icon-button" aria-label="Wróć do ogrodu" title="Wróć do ogrodu" onClick={onEnter}>
-              <Icon name="back" />
-            </button>
-          )}
-          <button className="pb violet icon-button" aria-label="Galaktyka skilli" title="Galaktyka skilli" onClick={onGalaxy}>
-            <Icon name="galaxy" />
-          </button>
-          <Accounts />
+          {extras}
         </div>
       </header>
       {spots.map((spot, index) => {
@@ -164,7 +158,7 @@ const starText = (count: number) => (count >= 1000 ? `${Math.round(count / 1000)
 const offerKey = (offer: Offer) => `${offer.repo}/${offer.path}`
 
 /** Galaktyka: planety to repozytoria ze skillami. */
-export function GalaxyScreen({ state, onBack, onPlanet }: { state: AppState; onBack: () => void; onPlanet: () => void }) {
+export function GalaxyScreen({ state, extras, guest }: { state: AppState; extras: ReactNode; guest: ReactNode }) {
   const { canvas, scene, size } = useScene((element) => new GalaxyScene(element))
   const [query, setQuery] = useState('')
   const [repos, setRepos] = useState<Repo[]>([])
@@ -254,6 +248,7 @@ export function GalaxyScreen({ state, onBack, onPlanet }: { state: AppState; onB
     <main className="space galaxy">
       <div className="galaxy-sky">
         <canvas ref={canvas} className="scene" aria-hidden="true" />
+        {guest}
         <header className="topbar">
           <div className="topbar-side">
             <h1>Galaktyka skilli</h1>
@@ -277,12 +272,7 @@ export function GalaxyScreen({ state, onBack, onPlanet }: { state: AppState; onB
             </form>
           </div>
           <div className="topbar-actions topbar-right">
-            <button className="pb light icon-button" aria-label="Planeta" title="Wybierz ogród" onClick={onPlanet}>
-              <Icon name="planet" />
-            </button>
-            <button className="pb light icon-button" aria-label="Wróć do ogrodu" title="Wróć do ogrodu" onClick={onBack} disabled={!state.active}>
-              <Icon name="back" />
-            </button>
+            {extras}
           </div>
         </header>
         {repos.map((item, index) => {
@@ -346,11 +336,11 @@ export function GalaxyScreen({ state, onBack, onPlanet }: { state: AppState; onB
                 </div>
                 {installed ? (
                   <button className="pb deny" aria-label={`Usuń ${offer.name}`} title="Usuń" onClick={() => void remove(installed, offer.name)}>
-                    <Icon name="trash" size={18} />
+                    <Icon name="trash" />
                   </button>
                 ) : (
                   <button className="pb allow" aria-label={`Dodaj ${offer.name}`} title="Dodaj" disabled={working} onClick={() => void add(offer)}>
-                    {working ? '...' : <Icon name="plus" size={18} />}
+                    {working ? '...' : <Icon name="plus" />}
                   </button>
                 )}
               </li>
@@ -367,7 +357,7 @@ export function GalaxyScreen({ state, onBack, onPlanet }: { state: AppState; onB
                   </small>
                 </div>
                 <button className="pb deny" aria-label={`Usuń ${skill.name}`} title="Usuń" onClick={() => void remove(skill.id, skill.name)}>
-                  <Icon name="trash" size={18} />
+                  <Icon name="trash" />
                 </button>
               </li>
             ))}

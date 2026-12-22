@@ -1,4 +1,5 @@
-import { art, blit, box, disc, gradient, INK, layer, line, mix, noise, outlined, RES, snap, type Ctx } from './pixel'
+import { foliage } from './ash'
+import { art, blit, box, disc, gradient, INK, layer, line, mix, noise, outlined, RES, snap, type Ctx, PX } from './pixel'
 
 interface Theme {
   sky: string[]
@@ -20,25 +21,25 @@ interface Theme {
 
 export const THEMES: Theme[] = [
   {
-    sky: ['#5aa2ee', '#8fc8ff', '#c9d2ff', '#ffd9ec'], orb: '#fff6cf', halo: '#ffe9f2',
-    mountains: ['#a5a4e6', '#8791d8'], snow: '#f6f3ff', hills: ['#86d3a4', '#62bd8c'],
-    grass: ['#55b36f', '#469f63', '#7bcf88'], path: ['#ead7b0', '#cfb184', '#f7ebcc'],
-    blossom: ['#ff9ccf', '#f277b6', '#ffd0ea'], castle: ['#e6e0f5', '#bdb4dc'], roof: '#6b62c9',
-    cloud: ['#ffffff', '#dfe6ff'], crystal: ['#7fe3f5', '#d8fbff'], dark: 0.15
+    sky: ['#8fd6f2', '#cdeffa', '#fdf0d0', '#ffd9bf'], orb: '#ffe391', halo: '#fffaea',
+    mountains: ['#9be3d8', '#56c2bd'], snow: '#fffaea', hills: ['#dff0a0', '#a9d65c'],
+    grass: ['#76bd4a', '#4a9640', '#a9d65c'], path: ['#f6deb0', '#e6c48a', '#fdf0d0'],
+    blossom: ['#ffb893', '#ff8f70', '#ffd9bf'], castle: ['#fdf0d0', '#e6c48a'], roof: '#c94c3a',
+    cloud: ['#fffaea', '#fdf0d0'], crystal: ['#7fe3f5', '#d8fbff'], dark: 0.15
   },
   {
-    sky: ['#33246f', '#7d3a96', '#ea6a8c', '#ffc078'], orb: '#ffe7a3', halo: '#ff9d86',
-    mountains: ['#7c4797', '#5c387f'], snow: '#ffb9a8', hills: ['#4f7f78', '#3c6b69'],
-    grass: ['#3f7f62', '#336d55', '#5f9f72'], path: ['#d9ab86', '#b38063', '#f0c79c'],
-    blossom: ['#ff7fae', '#d9558f', '#ffb3c6'], castle: ['#a884b8', '#7d5f98'], roof: '#46306f',
-    cloud: ['#ffb7a8', '#d9799a'], crystal: ['#ff9be8', '#ffe0fa'], dark: 0.55
+    sky: ['#ef6a50', '#ff8f70', '#ffb893', '#ffe391'], orb: '#fffaea', halo: '#ffe391',
+    mountains: ['#c94c3a', '#8f3029'], snow: '#ffd9bf', hills: ['#4a9640', '#2f6b38'],
+    grass: ['#76bd4a', '#4a9640', '#a9d65c'], path: ['#e6c48a', '#cc9558', '#f6deb0'],
+    blossom: ['#a9d65c', '#76bd4a', '#dff0a0'], castle: ['#ffd9bf', '#ffb893'], roof: '#8f3029',
+    cloud: ['#ffe391', '#ffd9bf'], crystal: ['#9be3d8', '#d8f6ee'], dark: 0.3
   },
   {
-    sky: ['#0c1034', '#1c2660', '#2d4a8c', '#4c86a8'], orb: '#eef3ff', halo: '#4d6fb8',
-    mountains: ['#2c3a78', '#222c62'], snow: '#9fb6e8', hills: ['#235a63', '#1b4953'],
-    grass: ['#235c50', '#1b4c45', '#377961'], path: ['#8f93a8', '#6c7089', '#b3b8cc'],
-    blossom: ['#9f8bff', '#7763dd', '#cdc0ff'], castle: ['#5a6299', '#424a7d'], roof: '#262c5c',
-    cloud: ['#3d5594', '#2f437c'], crystal: ['#69f0d8', '#d9fff7'], dark: 1
+    sky: ['#113240', '#17495a', '#1f6a78', '#2e949b'], orb: '#fdf0d0', halo: '#ffe391',
+    mountains: ['#1f6a78', '#17495a'], snow: '#9be3d8', hills: ['#2f6b38', '#1f4a33'],
+    grass: ['#2f6b38', '#1f4a33', '#4a9640'], path: ['#cc9558', '#a56c40', '#e6c48a'],
+    blossom: ['#ff8f70', '#ef6a50', '#ffb893'], castle: ['#57aee0', '#3a7fb8'], roof: '#c94c3a',
+    cloud: ['#2e949b', '#1f6a78'], crystal: ['#69f0d8', '#d9fff7'], dark: 1
   }
 ]
 
@@ -90,10 +91,10 @@ export class Backdrop {
     }
     // Zorza w nocnym ogrodzie
     if (theme.dark === 1) {
-      ctx.globalAlpha = 0.16
+      ctx.globalAlpha = 0.5
       for (let x = 0; x < w; x += 2) {
         const top = 16 + Math.sin(x * 0.03 + t * 0.35) * 8 + Math.sin(x * 0.011 - t * 0.2) * 7
-        box(ctx, x % 4 ? '#69f0d8' : '#9f8bff', x, top, 2, 16 + Math.sin(x * 0.09 + t) * 6)
+        box(ctx, '#2e949b', x, top, 2, 16 + Math.sin(x * 0.09 + t) * 6)
       }
       ctx.globalAlpha = 1
     }
@@ -135,9 +136,6 @@ export class Backdrop {
         const x = noise(i) * w + Math.sin(t * 0.5 + i) * 9
         const y = horizon + 5 + noise(i + 30) * 80 + Math.cos(t * 0.7 + i * 1.7) * 6
         box(ctx, '#fff3a0', x, y)
-        ctx.globalAlpha = 0.3
-        box(ctx, '#ffe36b', x - 1, y - 1, 3, 3)
-        ctx.globalAlpha = 1
       } else {
         // Płatki kwiatów
         const y = (noise(i + 60) * h + t * (5 + noise(i) * 5)) % (h - 40)
@@ -153,22 +151,23 @@ export class Backdrop {
     gradient(ctx, theme.sky, horizon + 12)
     // Słońce albo księżyc
     const [ox, oy] = [snap(cx - 70), snap(horizon * 0.52)]
-    ctx.globalAlpha = 0.22
-    disc(ctx, theme.halo, ox, oy, 27)
-    disc(ctx, theme.halo, ox, oy, 21)
-    ctx.globalAlpha = 1
+    // Równe promienie dookoła tarczy
+    for (let i = 0; i < 12; i++) {
+      const [dx, dy] = [Math.cos((i * Math.PI) / 6), Math.sin((i * Math.PI) / 6)]
+      line(ctx, theme.orb, ox + dx * 17 - PX, oy + dy * 17 - PX, ox + dx * (i % 2 ? 20 : 23) - PX, oy + dy * (i % 2 ? 20 : 23) - PX, PX * 2)
+    }
     disc(ctx, theme.orb, ox, oy, 14)
     for (const [dx, dy, r] of [[-5, -3, 3], [4, 5, 2], [5, -6, 2]]) disc(ctx, mix(theme.orb, theme.halo, 0.35), ox + dx, oy + dy, r)
     // Góry
     theme.mountains.forEach((color, range) => {
-      for (let x = 0; x < w; x += 0.5) {
+      for (let x = 0; x < w; x += PX) {
         const at = (x - cx) * (range ? 0.05 : 0.035) + range * 9
         const saw = (n: number) => Math.abs(((n % 2) + 2) % 2 - 1)
-        const height = 10 + saw(at) * (range ? 20 : 34) + saw(at * 2.3) * 7 + noise(Math.floor(x / 2) + range) * 2
+        const height = 10 + saw(at) * (range ? 20 : 34) + saw(at * 2.3) * 7
         const top = snap(horizon + 8 - height)
-        box(ctx, color, x, top, 0.5, height + 10)
+        box(ctx, color, x, top, PX, height + 10)
         if (!range && height > 34) box(ctx, theme.snow, x, top, 0.5, Math.min(6, height - 33))
-        else if (saw(at) > saw(at + 0.05)) box(ctx, mix(color, '#000000', 0.1), x, top + 2, 0.5, height)
+        else if (saw(at) > saw(at + 0.05)) box(ctx, mix(color, '#000000', 0.1), x, top + 2, PX, height)
       }
     })
   }
@@ -177,31 +176,33 @@ export class Backdrop {
     const { front: ctx, w, h, horizon, theme } = this
     const cx = w / 2
     theme.hills.forEach((color, i) => {
-      for (let x = 0; x < w; x += 0.5) {
+      for (let x = 0; x < w; x += PX) {
         const height = 13 - i * 5 + Math.sin((x - cx) * 0.035 + i * 2.4) * 5 + Math.sin((x - cx) * 0.09 + i) * 1.5
-        box(ctx, color, x, horizon - height + 2, 0.5, height + 4)
-        if (x % 1 === 0 && noise(x + i * 300) > 0.86) this.paintPine(ctx, x, horizon - height + 3, mix(color, '#12303a', 0.35))
+        box(ctx, color, x, horizon - height + 2, PX, height + 4)
+        if (Math.round(x * RES) % 11 === 0 && noise(x + i * 300) > 0.45) this.paintPine(ctx, x, horizon - height + 3, theme.grass[i ? 0 : 1])
       }
     })
     this.paintCastle(ctx, snap(cx - 94), horizon + 5)
 
     // Łąka
     box(ctx, theme.grass[0], 0, horizon, w, HORIZON)
-    for (let i = 0; i < w * 16; i++) {
+    for (let i = 0; i < w * 1.2; i++) {
       const [x, y] = [noise(i) * w, horizon + noise(i + 0.5) * HORIZON]
-      box(ctx, theme.grass[i % 3 ? 1 : 2], x, y, 0.5 + (i % 3) * 0.5, 0.5 + (i % 2) * 0.5)
+      // Kępki po trzy źdźbła zamiast szumu
+      const color = theme.grass[i % 3 ? 1 : 2]
+      for (const [dx, tall] of [[0, 1], [2, 2], [4, 1]]) box(ctx, color, x + dx * PX, y - tall * PX, PX, tall * PX)
     }
-    for (let x = 0; x < w; x += 0.5) box(ctx, theme.grass[2], x, horizon - noise(x) * 1.5, 0.5, 1.5)
+    for (let x = 0; x < w; x += PX) box(ctx, theme.grass[2], x, horizon - noise(x) * 1.5, PX, 1.5)
 
     // Ścieżka do zamku, omija korzenie Jesiona
-    for (let y = 0; y < HORIZON; y += 0.5) {
+    for (let y = 0; y < HORIZON; y += PX) {
       const at = y / HORIZON
       const middle = cx - (1 - at) ** 1.5 * 94 + Math.sin(at * 6) * 3
       const half = 3 + at * 24
-      box(ctx, theme.path[1], middle - half - 1, horizon + y, half * 2 + 2, 0.5)
-      box(ctx, theme.path[0], middle - half, horizon + y, half * 2, 0.5)
-      for (let i = 0; i < 3; i++) {
-        if (noise(y * 5 + i) > 0.45) box(ctx, theme.path[i ? 1 : 2], middle - half + noise(y * 9 + i) * half * 1.9, horizon + y, 0.5 + at * 2.5, 0.5)
+      box(ctx, theme.path[1], middle - half - 1, horizon + y, half * 2 + 2, PX)
+      box(ctx, theme.path[0], middle - half, horizon + y, half * 2, PX)
+      for (let i = 0; i < 1; i++) {
+        if (noise(y * 5 + i) > 0.86) box(ctx, theme.path[i ? 1 : 2], middle - half + noise(y * 9 + i) * half * 1.9, horizon + y, 1.2 + at * 2.4, PX)
       }
     }
 
@@ -220,26 +221,20 @@ export class Backdrop {
   }
 
   private paintPine(ctx: Ctx, x: number, y: number, color: string): void {
-    for (let i = 0; i < 8; i += 0.5) box(ctx, color, x - (i % 3) * 0.6 - i * 0.15, y - 8 + i, 0.5 + (i % 3) * 1.2 + i * 0.3, 0.5)
+    for (let i = 0; i < 8; i += PX) box(ctx, color, x - (i % 3) * 0.6 - i * 0.15, y - 8 + i, 0.5 + (i % 3) * 1.2 + i * 0.3, PX)
   }
 
   private paintTree(ctx: Ctx, x: number, foot: number): void {
-    const { blossom } = this.theme
-    const tree = layer(64, 60)
-    line(tree, '#6d4432', 31, 58, 30, 32, 5)
-    line(tree, '#8a5a3f', 31, 58, 30, 34, 2)
-    line(tree, '#6d4432', 32, 42, 44, 30, 3)
-    line(tree, '#6d4432', 32, 44, 18, 32, 3)
-    for (const [dx, dy, r] of [[20, 28, 11], [44, 28, 11], [32, 18, 14], [12, 32, 7], [51, 33, 7]]) {
-      disc(tree, blossom[1], dx, dy + 1, r)
-      disc(tree, blossom[0], dx - 1, dy - 1, r - 1)
+    const [base, dark, light] = this.theme.blossom
+    const tree = layer(68, 64)
+    for (const [color, shift, size] of [['#5a3422', 0, 6], ['#7d4c2e', -0.4, 4.4], ['#a56c40', -1, 1.6]] as const) {
+      line(tree, color, 31 + shift, 60, 32 + shift, 32, size)
+      line(tree, color, 32 + shift, 44, 47 + shift, 30, size * 0.55)
+      line(tree, color, 32 + shift, 46, 18 + shift, 33, size * 0.55)
     }
-    const { data } = tree.getImageData(0, 0, 64 * RES, 60 * RES)
-    for (let i = 0; i < 150; i++) {
-      const [px, py] = [10 + noise(i) * 44, 8 + noise(i + 70) * 28]
-      if (data[(Math.floor(py * RES) * 64 * RES + Math.floor(px * RES)) * 4 + 3]) box(tree, blossom[i % 3 ? 2 : 1], px, py, 1.5, 0.5)
-    }
-    blit(ctx, outlined(tree, INK, 0.5), x - 32, foot - 59)
+    const tones = [mix(dark, INK, 0.3), dark, base, light, '#fffaea']
+    for (const [i, [dx, dy, rx, ry]] of [[11, 34, 8, 6], [56, 34, 8, 6], [20, 28, 12, 9], [47, 27, 12, 9], [33, 18, 15, 11], [33, 31, 11, 6]].entries()) foliage(tree, dx, dy, rx, ry, tones, i * 31 + 7, 0.8)
+    blit(ctx, outlined(tree, INK, PX), x - 34, foot - 63)
   }
 
   private paintCastle(ctx: Ctx, x: number, foot: number): void {
@@ -250,9 +245,9 @@ export class Backdrop {
       box(c, shade, tx + width * 0.62, top, width * 0.38, 60 - top)
       box(c, light, tx - 1, top, width + 2, 3)
       const roof = width + 3
-      for (let i = 0; i < roof; i += 0.5) {
-        box(c, this.theme.roof, tx + width / 2 - i / 2, top - roof + i, i + 0.5, 0.5)
-        box(c, mix(this.theme.roof, '#000000', 0.18), tx + width / 2 + i * 0.15, top - roof + i, i * 0.35, 0.5)
+      for (let i = 0; i < roof; i += PX) {
+        box(c, this.theme.roof, tx + width / 2 - i / 2, top - roof + i, i + 0.5, PX)
+        box(c, mix(this.theme.roof, '#000000', 0.18), tx + width / 2 + i * 0.15, top - roof + i, i * 0.35, PX)
       }
     }
     tower(7, 32, 8)
@@ -263,9 +258,9 @@ export class Backdrop {
     tower(17, 25, 9)
     tower(37, 28, 9)
     tower(26, 16, 11)
-    disc(c, '#4a2f3f', 32, 55, 4, 6)
-    box(c, '#4a2f3f', 28, 55, 8, 6)
-    blit(ctx, outlined(c, mix(this.theme.roof, '#000000', 0.35), 0.5), x - 32, foot - 60)
+    disc(c, '#5a3422', 32, 55, 4, 6)
+    box(c, '#5a3422', 28, 55, 8, 6)
+    blit(ctx, outlined(c, INK, PX), x - 32, foot - 60)
   }
 
   private drawCastleLife(ctx: Ctx, t: number): void {
@@ -273,11 +268,11 @@ export class Backdrop {
     const windows = [[30, 24], [30, 33], [20, 32], [41, 34], [10, 38], [51, 38], [22, 46], [42, 46]]
     windows.forEach(([wx, wy], i) => {
       const lit = this.theme.dark > 0.4 ? noise(Math.floor(t / 5 + i * 0.7) + i) > 0.2 : i % 3 === 0
-      box(ctx, lit ? (Math.sin(t * 5 + i) > 0.9 ? '#ffd257' : '#ffe99a') : '#4b4778', x + wx, y + wy, 2, 3)
+      box(ctx, lit ? (Math.sin(t * 5 + i) > 0.9 ? '#ffd257' : '#ffe99a') : '#5a3422', x + wx, y + wy, 2, 3)
     })
     // Powiewające chorągwie
     for (const [fx, fy, color] of [[31, -5, '#ff6b8b'], [21, 6, '#ffd257'], [41, 9, '#69d2f0']] as const) {
-      box(ctx, '#5b4a6b', x + fx, y + fy, 1, 7)
+      box(ctx, '#5a3422', x + fx, y + fy, 1, 7)
       for (let i = 0; i < 6; i++) box(ctx, color, x + fx + 1 + i, y + fy + snap(Math.sin(t * 5 - i * 0.9) * 0.8), 1, 4 - Math.floor(i / 2))
     }
   }
@@ -298,9 +293,6 @@ export class Backdrop {
     // Pulsujące kryształy
     for (const [dx, dy, size] of [[-56, 12, 9], [46, 20, 7], [-128, 26, 8], [112, 66, 6]]) {
       const [x, y] = [snap(cx + dx), horizon + dy]
-      ctx.globalAlpha = 0.16 + Math.sin(t * 1.5 + dx) * 0.08
-      disc(ctx, theme.crystal[0], x, y - size / 2, size + 2)
-      ctx.globalAlpha = 1
       for (const [ox, height] of [[-4, size * 0.7], [0, size * 1.3], [4, size * 0.8]]) {
         box(ctx, mix(theme.crystal[0], '#23305e', 0.4), x + ox - 1, y - height, 4, height)
         box(ctx, theme.crystal[0], x + ox - 1, y - height, 3, height)
@@ -315,14 +307,14 @@ export class Backdrop {
       const y = horizon + 22 + i * 14 + Math.sin(t * 1.1 + i * 3) * 9
       const open = Math.floor(t * 7 + i) % 2
       const color = [theme.blossom[2], '#ffe27a', '#9fd8ff', '#ffb27a'][i]
-      box(ctx, '#3a2c44', x, y, 1, 3)
+      box(ctx, INK, x, y, 1, 3)
       box(ctx, color, x - (open ? 2 : 1), y, open ? 2 : 1, 2)
       box(ctx, color, x + 1, y, open ? 2 : 1, 2)
     }
   }
 
   private drawDragon(ctx: Ctx, x: number, y: number, t: number): void {
-    const color = mix(this.theme.mountains[1], '#1d1838', 0.45)
+    const color = this.theme.dark === 1 ? '#56c2bd' : '#c94c3a'
     const flap = Math.sin(t * 7)
     for (let i = 0; i < 15; i++) box(ctx, color, x - i, y + Math.sin(t * 3 - i * 0.5) * 1.4, 1, i < 9 ? 3 : 1)
     box(ctx, color, x + 1, y - 1, 4, 3)
@@ -342,15 +334,15 @@ export class Backdrop {
   private makeIsland(r: number): HTMLCanvasElement {
     const c = layer(r * 2 + 4, r + 24)
     const [mid, top] = [r + 2, 14]
-    for (let i = 0; i < r * 0.85; i += 0.5) {
+    for (let i = 0; i < r * 0.85; i += PX) {
       const half = (r - i * 1.15) * (0.9 + noise(i + r) * 0.2)
-      if (half > 0) box(c, i % 3 > 0.6 ? '#8a6a7d' : '#735770', mid - half, top + 4 + i, half * 2, 0.5)
+      if (half > 0) box(c, i % 3 > 0.6 ? '#a56c40' : '#7d4c2e', mid - half, top + 4 + i, half * 2, PX)
     }
     disc(c, this.theme.grass[1], mid, top + 3, r, 4)
     disc(c, this.theme.grass[2], mid, top + 2, r - 1, 3)
     line(c, '#6d4432', mid - 3, top + 1, mid - 3, top - 6, 2)
     disc(c, this.theme.blossom[1], mid - 2, top - 7, 6, 5)
     disc(c, this.theme.blossom[0], mid - 3, top - 8, 5, 4)
-    return outlined(c, mix(this.theme.mountains[1], '#1d1838', 0.5), 0.5)
+    return outlined(c, INK, PX)
   }
 }

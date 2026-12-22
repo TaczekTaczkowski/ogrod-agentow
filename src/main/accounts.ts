@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Account, AccountId, Accounts } from '../shared/types'
+import type { Account, Accounts } from '../shared/types'
 
 /** Program dołączony do SDK: to samo logowanie, z którego korzystają gruszki. */
 const CLAUDE = join(import.meta.dirname, `../../node_modules/@anthropic-ai/claude-agent-sdk-win32-${process.arch}/claude.exe`)
@@ -14,7 +14,7 @@ function run(file: string, args: string[], env: NodeJS.ProcessEnv): Promise<{ ok
 }
 
 /** Zaraz po instalacji gh nie ma go jeszcze w PATH działającej aplikacji, więc zaglądamy też do zwykłego miejsca. */
-const ghPath = () => (existsSync(GH_DEFAULT) ? GH_DEFAULT : 'gh')
+export const ghPath = () => (existsSync(GH_DEFAULT) ? GH_DEFAULT : 'gh')
 
 async function claudeAccount(env: NodeJS.ProcessEnv): Promise<Account> {
   const { out } = await run(CLAUDE, ['auth', 'status', '--json'], env)
@@ -38,7 +38,7 @@ export async function readAccounts(env: NodeJS.ProcessEnv): Promise<Accounts> {
 }
 
 /** Komenda, którą zobaczy użytkownik w oknie terminala. */
-export async function loginCommand(id: AccountId, env: NodeJS.ProcessEnv): Promise<string> {
+export async function loginCommand(id: keyof Accounts, env: NodeJS.ProcessEnv): Promise<string> {
   if (id === 'claude') return `"${CLAUDE}" auth login --claudeai`
   const login = 'auth login --hostname github.com --git-protocol https --web'
   const installed = (await run(ghPath(), ['--version'], env)).ok
@@ -46,7 +46,7 @@ export async function loginCommand(id: AccountId, env: NodeJS.ProcessEnv): Promi
 }
 
 /** Otwiera oficjalne logowanie w osobnym oknie. Aplikacja nie widzi haseł ani tokenów. */
-export async function connectAccount(id: AccountId, env: NodeJS.ProcessEnv): Promise<void> {
+export async function connectAccount(id: keyof Accounts, env: NodeJS.ProcessEnv): Promise<void> {
   const command = await loginCommand(id, env)
   const child = spawn('cmd.exe', ['/d', '/s', '/c', `"start "Logowanie" cmd.exe /d /s /c "${command} & pause""`], {
     env,
