@@ -8,6 +8,7 @@ import { planOnlyEnv } from './env'
 import { Friendly } from './github'
 import { Keeper } from './keeper'
 import { Look } from './look'
+import { Music } from './music'
 import { CONNECTORS_PAGE, googleLink } from './office'
 import { Pal } from './pal'
 
@@ -152,6 +153,8 @@ const keeper = new Keeper({
     }, 40)
   }
 })
+
+const music = new Music(env, (on) => keeper.setMusic(on))
 
 type Rules = Record<string, (...args: unknown[]) => boolean>
 const askedBy = (who: 'god' | 'bozek', askId: unknown) => keeper.getState()[who].asks.some((ask) => ask.id === askId)
@@ -416,8 +419,13 @@ function settle(delay = 350): void {
 function setHelper(on: boolean): void {
   keeper.setHelper(on)
   settle(0)
-  if (on) pal.show()
-  else pal.close()
+  if (on) {
+    pal.show()
+    music.start()
+  } else {
+    pal.close()
+    music.stop()
+  }
 }
 
 /** Stawia bożka w wybranym miejscu. Bez miejsca: znowu mieszka w rogu i spaceruje. */
@@ -583,7 +591,10 @@ void app.whenReady().then(() => {
   createWindow()
   nameNotices()
   bindLook()
-  if (keeper.getState().helper) pal.show()
+  if (keeper.getState().helper) {
+    pal.show()
+    music.start()
+  }
   void keeper.refreshLimits()
   // Limity zmieniają się też przez czat i terminal, więc zaglądamy co 10 minut, a gdy ich brak, co minutę.
   let minutes = 0
@@ -595,3 +606,4 @@ void app.whenReady().then(() => {
 
 app.on('window-all-closed', () => app.quit())
 app.on('before-quit', () => keeper.dispose())
+app.on('will-quit', () => music.stop())

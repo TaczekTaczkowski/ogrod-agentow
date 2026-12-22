@@ -77,9 +77,10 @@ export function Visitor({ state, screen, follow, open, onClick }: { state: AppSt
       asking: god.asks.length > 0 || bozek.asks.length > 0,
       talking: bozek.status === 'working' && bozek.messages.at(-1)?.from === 'agent',
       stay: open,
-      hover
+      hover,
+      music: state.music
     }
-  }, [god, bozek, gardens, open, hover, screen])
+  }, [god, bozek, gardens, state.music, open, hover, screen])
 
   return (
     <button

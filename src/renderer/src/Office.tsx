@@ -50,9 +50,10 @@ function Room({ state }: { state: AppState }) {
       asking: bozek.asks.length > 0,
       talking: bozek.status === 'working' && bozek.messages.at(-1)?.from === 'agent',
       letters: office.mails?.filter((mail) => !mail.replied).length ?? 3,
-      lit: true
+      lit: true,
+      music: state.music
     })
-  }, [scene, bozek, office.mails])
+  }, [scene, bozek, office.mails, state.music])
 
   // Sekrety: klikanie w przedmioty i kod z klawiatury
   const [found, setFound] = useState(readSecrets)

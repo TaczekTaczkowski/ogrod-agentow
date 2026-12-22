@@ -273,6 +273,8 @@ export interface AppState {
   helper: boolean
   /** Użytkownik jest w aplikacji, więc bożek przeszedł z pulpitu na jej ekran. */
   visiting: boolean
+  /** Na komputerze gra muzyka, więc bożek tańczy. */
+  music: boolean
   notices: Notice[]
   /** Rośnie po każdej zmianie, która mogła ruszyć pliki albo commity. */
   gitVersion: number

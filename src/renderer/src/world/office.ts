@@ -1,7 +1,7 @@
 import { AGENT_IDS } from '../../../shared/types'
 import { MINI_H, MINI_W, miniAsh } from './ash'
 import { drawCart } from './cart'
-import { drawHalo, ellipse, fruit, smoke } from './idol'
+import { drawHalo, drawHeadphones, drawNotes, ellipse, fruit, smoke } from './idol'
 import { emote } from './jobs'
 import { drawPear, type Pose } from './pear'
 import { blit, box, disc, fine, INK, layer, line, noise, PX, SCALE, type Ctx } from './pixel'
@@ -47,6 +47,7 @@ export interface OfficeMood {
   talking: boolean
   letters: number
   lit: boolean
+  music: boolean
 }
 
 type Hour = 'day' | 'dusk' | 'night'
@@ -73,7 +74,7 @@ const LAST = 2.4
 
 /** Biuro bożka w chmurach: okno, regał, biurko i trzynaście sekretów. */
 export class OfficeScene extends Scene {
-  mood: OfficeMood = { working: false, asking: false, talking: false, letters: 0, lit: false }
+  mood: OfficeMood = { working: false, asking: false, talking: false, letters: 0, lit: false, music: false }
   /** Znalezione sekrety. */
   found = new Set<Egg>()
   private landed = -1
@@ -709,7 +710,7 @@ export class OfficeScene extends Scene {
     const spin = pat < 1.8 && (this.times.bozek ?? 0) % 5 === 0
     const sip = this.age('kubek', t) < LAST
     const bounce = age < 0.3 ? Math.sin((age / 0.3) * Math.PI) * 8 : age < 0.5 ? Math.sin(((age - 0.3) / 0.2) * Math.PI) * 3 : 0
-    const dance = party || (!mood.working && t % 19 > 15 && !this.still)
+    const dance = party || (!mood.working && !mood.asking && (mood.music || t % 19 > 15) && !this.still)
     const high = bounce + (dance ? Math.abs(Math.sin(t * 8)) * 3 : pat < 0.5 ? Math.sin((pat / 0.5) * Math.PI) * 4 : 0)
     const startled = this.age('guzik', t) < 0.8 || this.age('kaczka', t) < 0.4
     const pose: Pose = {
@@ -724,6 +725,10 @@ export class OfficeScene extends Scene {
     fine(ctx, x, foot + up, () => {
       drawPear(ctx, 'bozek', -22, -39 - high, pose)
       const top = -high + (pose.bob ?? 0)
+      if (mood.music) {
+        drawHeadphones(ctx, 0, top - 39)
+        if (!this.still) drawNotes(ctx, 0, top - 24, t)
+      }
       if (this.found.size === EGGS.length) crown(ctx, 0, top - 30)
       else if (xmas) hat(ctx, 0, top - 30)
       drawHalo(ctx, 0, -42.5 + top + Math.sin(t * 1.7) * 0.6, t * (mood.working ? 5 : 1.6))

@@ -4,7 +4,55 @@ Aplikacja na Windows: pikselowy ogród, w którym agenci Claude są gruszkami z 
 Piszesz do drzewa Jesion, czego potrzebujesz, a ono wybiera gruszkę, model i skille, a potem rozdaje zadania.
 Nad wszystkimi ogrodami czuwa Gruszko BÓG: ocenia projekty, wydaje rozkazy drzewom i pilnuje commitów.
 
-![Podgląd ogrodu](docs/ogrod.png)
+![Ogród: Jesion rozdaje zadania, a gruszki pracują](docs/gify/ogrod.gif)
+
+## Wszystkie ekrany
+
+Projekty, maile i konta na nagraniach są zmyślone.
+
+### Wybór ogrodu
+
+Każde drzewo na planecie to jeden projekt.
+
+![Planeta z ogrodami](docs/gify/planeta.gif)
+
+### Galaktyka skilli
+
+Planety to repozytoria na GitHubie, z których dodajesz gruszkom nowe skille.
+
+![Galaktyka skilli](docs/gify/galaktyka.gif)
+
+### Gruszko BÓG
+
+Ocenia ogrody, pilnuje commitów i wysyłania na GitHuba.
+
+![Gruszko BÓG](docs/gify/niebo.gif)
+
+### Biuro Bożka
+
+Poczta, pliki i kalendarz Google. Nic nie zostanie wysłane bez Twojej zgody.
+
+![Biuro Bożka](docs/gify/biuro.gif)
+
+### Bożek na pulpicie
+
+Przynosi wiadomości, rozmawia i tańczy, gdy gra muzyka.
+
+![Bożek na pulpicie](docs/gify/bozek.gif)
+
+### Spojrzenie na ekran
+
+Zaznaczasz fragment ekranu, a bożek go wyjaśnia.
+
+![Spojrzenie na ekran](docs/gify/spojrzenie.gif)
+
+### Rozmowa w osobnym oknie
+
+![Rozmowa w osobnym oknie](docs/gify/rozmowa.gif)
+
+### Menu i konta
+
+![Menu i konta](docs/gify/konta.gif)
 
 ## Czego potrzebujesz
 
@@ -24,8 +72,6 @@ cd ogrod-agentow
 npm.cmd install
 npm.cmd run skrot
 ```
-
-Repozytorium jest prywatne, więc przy pierwszej komendzie Git poprosi o zalogowanie do GitHuba w przeglądarce.
 
 Na pulpicie pojawi się skrót **Ogród agentów**. Kliknij go dwa razy, żeby uruchomić aplikację.
 Nie przenoś potem pobranego folderu, bo skrót z niego korzysta. Po przeniesieniu uruchom `npm.cmd run skrot` jeszcze raz.
@@ -61,7 +107,7 @@ Otwórz go przyciskiem z jego portretem albo skrótem Ctrl+0. Napisz, który ogr
 | **Równowaga** | Drobiazgi rozstrzyga sam, o ważne sprawy pyta. |
 | **Narada** | Pyta, co zmienić, i każda zmiana czeka na Twoją zgodę. Ten tryb jest włączony na początku. |
 
-W każdym trybie komendy i wysyłanie na GitHuba czekają na **Zezwól**.
+Wysyłanie na GitHuba zawsze czeka na Twoje **Zezwól**. Komendy też, chyba że włączysz tryb Rozkaz albo „Auto-zgoda” (opis niżej).
 Po jednej Twojej wiadomości Gruszko BÓG sprawdza wyniki najwyżej 3 razy, żeby nie zużyć całego limitu.
 
 W zakładce **Commity i GitHub** zobaczysz commity każdego ogrodu. Możesz tam też zrobić commit i wysłać go na GitHuba.
@@ -83,6 +129,9 @@ Tam też możesz go kliknąć. Gdy przełączysz się na inny program, wraca na 
 Po zamknięciu okna aplikacji bożek zostaje na pulpicie. Żeby wyłączyć wszystko, wybierz z jego menu **Zakończ aplikację**.
 Schowanego bożka przywrócisz w rozwijanym menu, przełącznikiem **Bożek na pulpicie**. Gdy jest schowany, powiadomienia pokazuje Windows.
 Wcześniejsze wiadomości są pod dzwonkiem.
+
+Gdy na komputerze gra muzyka, bożek zakłada słuchawki i tańczy, także w aplikacji i w biurze. Aplikacja pyta Windows tylko o to, czy coś gra: niczego nie nagrywa i nie czyta tytułów.
+Filmy w przeglądarce Windows też zwykle zgłasza jako muzykę. Rytm tańca jest stały, bo tempa piosenki aplikacja nie zna.
 
 ## Biuro
 
@@ -134,7 +183,6 @@ npm.cmd run build
 - `npm run dev` uruchamia wersję, która odświeża się po zmianach
 - `npm run typecheck` sprawdza typy
 - `src/main` to proces główny z agentami, `src/renderer` to ekran, `skillbox` to dołączone skille
-- Zasady projektu są w [CLAUDE.md](CLAUDE.md)
 
 ## Licencje i użytek
 

@@ -54,14 +54,14 @@ const MAX_WORKING = 2
 const MAX_ROUNDS = 3
 /** Zanim Jesion wybierze coś innego. */
 const DEFAULT_BRAIN: Record<ActorId, Brain> = {
-  gruszkobog: { model: 'sonnet', effort: 'high' },
+  gruszkobog: { model: 'opus', effort: 'medium' },
   bozek: { model: 'sonnet', effort: 'low' },
   klapsa: { model: 'sonnet', effort: 'medium' },
   lukasowka: { model: 'sonnet', effort: 'high' },
   faworytka: { model: 'sonnet', effort: 'medium' },
   konferencja: { model: 'sonnet', effort: 'low' },
   pestka: { model: 'sonnet', effort: 'medium' },
-  jesion: { model: 'sonnet', effort: 'medium' }
+  jesion: { model: 'opus', effort: 'medium' }
 }
 const resting = (brain: Brain): AgentState => ({ status: 'idle', messages: [], asks: [], backlog: 0, brain, usedModel: null, outcome: 'none' })
 const brainText = ({ model, effort }: Brain) => `${modelName(model)}, effort ${EFFORT_NAMES[effort]}`
@@ -163,6 +163,7 @@ export class Keeper {
   /** Skończył się limit albo zamykamy aplikację: żadnych nowych powiadomień o końcu pracy. */
   private silent = false
   private visiting = false
+  private music = false
   private lookKey: string | null = null
   private talk: Talk | null = null
   private readonly journal: Journal | null
@@ -206,6 +207,7 @@ export class Keeper {
       lookKey: this.lookKey,
       helper: this.saved.helper,
       visiting: this.visiting,
+      music: this.music,
       layout: this.saved.layout,
       talk: this.talk,
       notices: this.notices,
@@ -813,6 +815,12 @@ export class Keeper {
   setVisiting(on: boolean): void {
     if (on === this.visiting) return
     this.visiting = on
+    this.options.onChange()
+  }
+
+  setMusic(on: boolean): void {
+    if (on === this.music) return
+    this.music = on
     this.options.onChange()
   }
 

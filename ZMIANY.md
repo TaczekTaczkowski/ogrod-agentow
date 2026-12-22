@@ -18,6 +18,8 @@ Instrukcja obsługi wszystkich funkcji jest w [README.md](README.md).
 - **Zgody w trybie Rozkaz**: prośby gruszek rozpatruje Gruszko BÓG, a gdy się waha, decyduje użytkownik.
 - **Rozmowy**: osobne okno, zmiana rozmiaru paneli i zapis do pliku `rozmowy.md` na komputerze.
 - **Powiadomienia**: dymki przy bożku, lista pod dzwonkiem i powiadomienia Windows, gdy bożek jest schowany.
+- **Taniec bożka**: gdy na komputerze gra muzyka, bożek zakłada słuchawki i tańczy.
+- **Domyślne modele**: Gruszko BÓG i Jesion pracują na Opusie (średni effort), a gruszki zwykle na Sonnecie.
 - **Nawigacja**: rozwijane menu, Ctrl+1 do Ctrl+9 dla ogrodów i Ctrl+0 dla nieba.
 
 ## Wygląd
@@ -35,7 +37,7 @@ Instrukcja obsługi wszystkich funkcji jest w [README.md](README.md).
 
 Znalezione podczas czytania kodu, jeszcze niepoprawione:
 
-1. README i ekran trybów mówią, że komendy zawsze pytają o zgodę. Przy Auto-zgodzie i w trybie Rozkaz tak nie jest.
+1. Ekran trybów mówi, że komendy zawsze pytają o zgodę. Przy Auto-zgodzie i w trybie Rozkaz tak nie jest.
 2. Wysyłanie na GitHuba jest rozpoznawane po treści komendy. Przy Auto-zgodzie skrypt, który wysyła coś w środku, może przejść bez pytania.
 3. Aplikacja odrzuca commit, który usuwa zapisany wcześniej klucz, bo sprawdza także skasowane linie.
 4. Escape na liście powiadomień prawdopodobnie przenosi też do ogrodu.
@@ -46,7 +48,6 @@ Znalezione podczas czytania kodu, jeszcze niepoprawione:
 - Ekran do pisania własnych skilli i wczytywanie `.claude/skills` z projektu (etap 4).
 - Tworzenie własnych agentów z imieniem, rolą, instrukcją i narzędziami (etap 5).
 - Testy automatyczne.
-- Uzupełnienie `CLAUDE.md` o Jesiona, Gruszko BOGA i Bożka.
 
 ## Co sprawdzono
 

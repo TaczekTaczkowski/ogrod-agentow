@@ -14,6 +14,8 @@ const PORTAL = 1.4
 /** Najdalej tyle pikseli od rogu ekranu dochodzi na spacerze. */
 const STROLL = 520
 const SPEED = 46
+/** Rytm tańca: około 120 uderzeń na minutę. Prawdziwego tempa piosenki nie znamy. */
+const TEMPO = Math.PI * 2
 
 export interface IdolMood {
   working: boolean
@@ -22,6 +24,8 @@ export interface IdolMood {
   /** Rozmowa albo dymek: stoi w miejscu. */
   stay: boolean
   hover: boolean
+  /** Gra muzyka: zakłada słuchawki i tańczy. */
+  music: boolean
 }
 
 /** Wygłupy i ile trwają, w sekundach. */
@@ -33,7 +37,7 @@ const SPOTS: Record<Idol['place'], Antic[]> = { held: [], ground: KINDS, float: 
 
 /** Bożek na pulpicie: stoi w rogu, spaceruje, wygłupia się, a przy pracy unosi się nad ziemią. */
 export class Idol {
-  mood: IdolMood = { working: false, asking: false, talking: false, stay: false, hover: false }
+  mood: IdolMood = { working: false, asking: false, talking: false, stay: false, hover: false, music: false }
   private readonly ctx: Ctx
   readonly still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   private frame = 0
@@ -42,6 +46,8 @@ export class Idol {
   private goal = 0
   private next = 0
   private lift = 0
+  /** Jak bardzo założył słuchawki: od 0 do 1. */
+  private tune = 0
   private hop = -9
   private antic: { kind: Antic; at: number } | null = null
   private bored = 0
@@ -164,7 +170,9 @@ export class Idol {
       this.bored = t + 4
       return
     }
-    if (this.antic || t < this.bored) return
+    if (this.antic) return
+    if (mood.music) this.bored = t + 4 // przy muzyce tańczy, zamiast się wygłupiać
+    if (t < this.bored) return
     const kinds = KINDS.filter((kind) => kind !== this.before && SPOTS[this.place].includes(kind))
     this.before = kinds[Math.floor(Math.random() * kinds.length)]
     this.antic = { kind: this.before, at: t }
@@ -180,6 +188,7 @@ export class Idol {
     const walking = !this.stage && !this.flying && this.walk(t, step)
     this.fool(t, walking)
     this.lift += ((mood.working ? 6 : 0) - this.lift) * Math.min(1, step * 4)
+    this.tune += ((mood.music ? 1 : 0) - this.tune) * (this.still ? 1 : Math.min(1, step * 6))
     const jump = Math.max(0, Math.sin(Math.min(1, (t - this.hop) / 0.45) * Math.PI)) * 8
     let up = this.lift + jump + (mood.working && !this.still ? Math.sin(t * 2.4) * 1.5 : 0)
     const [mid, ground] = [IDOL.w / 2, IDOL.h - IDOL.foot]
@@ -390,6 +399,34 @@ export class Idol {
       }
     }
 
+    if (mood.music && !this.still && !kind && !walking && !leaving && !this.flying && !mood.asking && !mood.working && this.place !== 'held') {
+      const beat = Math.sin(t * TEMPO)
+      const move = mood.stay || mood.hover || this.place !== 'ground' ? 0 : Math.floor(t / 7) % 4
+      pose.eyes = 'happy'
+      if (move === 0) {
+        // Kiwa się i przytupuje
+        pose.bob = Math.abs(beat) * 1.5
+        turn = Math.sin(t * TEMPO * 0.5) * 0.07
+        if (this.place === 'ground') pose.right = Math.max(0, beat) * 2
+      } else if (move === 1) {
+        // Buja się na boki
+        cx += Math.sin(t * TEMPO * 0.5) * 7
+        turn = Math.sin(t * TEMPO * 0.5) * 0.2
+        steps(TEMPO * 0.5)
+      } else if (move === 2) {
+        // Podskakuje i śpiewa
+        up += Math.abs(beat) * 6
+        steps(TEMPO)
+        pose.mouth = beat > 0 ? 'open' : 'smile'
+      } else {
+        // Kroczek w bok z obrotem
+        cx += Math.sin(t * TEMPO * 0.25) * 10
+        up += Math.abs(beat) * 2
+        steps(TEMPO)
+        Object.assign(pose, { flip: Math.cos(t * TEMPO * 0.25) < 0, mouth: 'open' })
+      }
+    }
+
     // Cień i złote iskry
     // Na siedząco cień jest pod brzuszkiem, a nie pod butami
     if (this.place !== 'float' && this.place !== 'held') ctxAlpha(ctx, 0.5, () => ellipse(ctx, INK, cx, this.place === 'sit' ? ground - 5 : ground, Math.max(5, (this.place === 'sit' ? 8 : 13) - up * 0.3), 1.8))
@@ -407,9 +444,11 @@ export class Idol {
     turned(ctx, turn + (floating ? this.drift : 0), cx, ground - up - (kind === 'flip' || floating ? 20 : 0), (c) => {
       if (halo > 0.4) drawHalo(c, cx, y, shine, wide, 'back')
       drawPear(c, 'bozek', cx - 22, ground - 39 - up, pose)
+      if (this.tune > 0.05) drawHeadphones(c, cx, ground - 39 - up + (pose.bob ?? 0) - (1 - this.tune) * 14)
       drawHalo(c, cx + (halo > 0 ? Math.sin(t * 9) * 3 * halo : 0), y, shine, wide, halo > 0.4 ? 'front' : 'all')
     })
     front?.()
+    if (mood.music && !this.still && !kind) drawNotes(ctx, cx, ground - 24 - up, t)
     if (this.lens && !antic && !walking) drawLens(ctx, cx + 5 + (this.still ? 0 : Math.sin(t * 1.8) * 1.2), ground - 17 - up + (pose.bob ?? 0), t)
     if (mood.asking) emote(ctx, '!', cx + 13, ground - 36 - up - Math.abs(Math.sin(t * 4)) * 2)
   }
@@ -445,6 +484,34 @@ export function drawLens(ctx: Ctx, x: number, y: number, t: number): void {
   disc(ctx, INK, x + Math.sin(t * 1.1), y + 0.5, 3, 3.6)
   box(ctx, '#ffffff', x - 2 + Math.sin(t * 1.1), y - 2, 2, 2)
   box(ctx, '#ffffff', x - 4, y - 2.5, 1, 1)
+}
+
+/** Słuchawki. x: środek bożka, y: góra jego miejsca. */
+export function drawHeadphones(ctx: Ctx, x: number, y: number): void {
+  for (const [color, size] of [[INK, 2.5], ['#c94c3a', 1.5]] as const) {
+    for (let a = Math.PI; a < Math.PI * 2; a += 0.04) box(ctx, color, x + Math.cos(a) * 9.5 - size / 2, y + 18 + Math.sin(a) * 12 - size / 2, size, size)
+  }
+  for (const side of [-1, 1]) {
+    disc(ctx, INK, x + side * 10, y + 20, 3, 4.5)
+    disc(ctx, '#c94c3a', x + side * 10, y + 20, 2.2, 3.7)
+    disc(ctx, '#ff8f70', x + side * 10 - 0.5, y + 19, 1, 1.8)
+  }
+}
+
+/** Nutki, które ulatują ze słuchawek. */
+export function drawNotes(ctx: Ctx, x: number, y: number, t: number): void {
+  for (let i = 0; i < 4; i++) {
+    const life = (t * 0.4 + i / 4) % 1
+    const side = i % 2 ? 1 : -1
+    const [nx, ny] = [x + side * (14 + life * 9) + Math.sin(t * 3 + i) * 2, y - life * 24]
+    ctxAlpha(ctx, Math.min(1, (1 - life) * 2), () => {
+      for (const [color, grow] of [[INK, 0.5], [['#ffcb47', '#8fd6f2', '#ff8f70', '#a9d65c'][i], 0]] as const) {
+        disc(ctx, color, nx, ny, 1.8 + grow, 1.4 + grow)
+        box(ctx, color, nx + 1 - grow, ny - 6 - grow, 1 + grow * 2, 6 + grow * 2)
+        box(ctx, color, nx + 1 - grow, ny - 6 - grow, 3.5 + grow * 2, 1.5 + grow * 2)
+      }
+    })
+  }
 }
 
 /** Mała złota gruszka do żonglowania. */

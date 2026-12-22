@@ -141,9 +141,10 @@ function Desk({ state }: { state: AppState }) {
       asking: god.asks.length > 0 || bozek.asks.length > 0 || waiting.length > 0,
       talking: agent.status === 'working' && agent.messages.at(-1)?.from === 'agent',
       stay: open || bubbles > 0,
-      hover
+      hover,
+      music: state.music
     }
-  }, [god, bozek, agent, state.gardens, waiting.length, open, bubbles, hover])
+  }, [god, bozek, agent, state.gardens, state.music, waiting.length, open, bubbles, hover])
   useEffect(() => {
     if (latest > seen) idol.current?.jump()
   }, [latest, seen])

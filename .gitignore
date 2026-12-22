@@ -2,3 +2,11 @@ node_modules
 out
 .env*
 *.log
+
+# Pliki tylko dla Claude i materiały do budowy, zostają na dysku
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+INSTRUKCJA.md
+/design/
+/assets/
