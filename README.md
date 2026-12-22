@@ -1,58 +1,56 @@
-# Ogród agentów
+<div align="center">
 
-Aplikacja na Windows: pikselowy ogród, w którym agenci Claude są gruszkami z taczkami.
-Piszesz do drzewa Jesion, czego potrzebujesz, a ono wybiera gruszkę, model i skille, a potem rozdaje zadania.
-Nad wszystkimi ogrodami czuwa Gruszko BÓG: ocenia projekty, wydaje rozkazy drzewom i pilnuje commitów.
+# 🍐 Ogród agentów
 
-![Ogród: Jesion rozdaje zadania, a gruszki pracują](docs/gify/ogrod.gif)
+**Twój zespół agentów Claude, tylko że to gruszki z taczkami.**
 
-## Wszystkie ekrany
+Piszesz do drzewa, czego potrzebujesz. Drzewo wybiera gruszkę, model i skille, a gruszka bierze taczkę i jedzie do pracy.
 
-Projekty, maile i konta na nagraniach są zmyślone.
+<img src="docs/gify/ogrod.gif" width="100%" alt="Jesion rozdaje zadania, a gruszki pracują i proszą o zgodę">
 
-### Wybór ogrodu
+[Instalacja](#instalacja) · [Pierwsze kroki](#pierwsze-kroki) · [Bożek](#bożek-na-pulpicie) · [Biuro](#biuro) · [Koszty](#koszty) · [Co nowego](ZMIANY.md)
 
-Każde drzewo na planecie to jeden projekt.
+</div>
 
-![Planeta z ogrodami](docs/gify/planeta.gif)
+## 🌳 Poznaj ekipę
 
-### Galaktyka skilli
+<table>
+<tr>
+<td align="center" width="25%"><img src="docs/gify/postacie/jesion.gif" width="190" alt="Jesion"><br><b>Jesion</b><br>Rozdaje zadania</td>
+<td align="center" width="25%"><img src="docs/gify/postacie/gruszkobog.gif" width="190" alt="Gruszko BÓG"><br><b>Gruszko BÓG</b><br>Czuwa nad wszystkimi ogrodami</td>
+<td align="center" width="25%"><img src="docs/gify/postacie/bozek.gif" width="190" alt="Bożek"><br><b>Bożek</b><br>Mieszka na pulpicie i tańczy do muzyki</td>
+<td align="center" width="25%"><img src="docs/gify/postacie/klapsa.gif" width="190" alt="Klapsa"><br><b>Klapsa</b><br>Buduje i wozi kod</td>
+</tr>
+<tr>
+<td align="center" width="25%"><img src="docs/gify/postacie/lukasowka.gif" width="190" alt="Lukasówka"><br><b>Lukasówka</b><br>Szuka błędów</td>
+<td align="center" width="25%"><img src="docs/gify/postacie/faworytka.gif" width="190" alt="Faworytka"><br><b>Faworytka</b><br>Dba o wygląd</td>
+<td align="center" width="25%"><img src="docs/gify/postacie/konferencja.gif" width="190" alt="Konferencja"><br><b>Konferencja</b><br>Pisze teksty</td>
+<td align="center" width="25%"><img src="docs/gify/postacie/pestka.gif" width="190" alt="Pestka"><br><b>Pestka</b><br>Pomaga planować</td>
+</tr>
+</table>
 
-Planety to repozytoria na GitHubie, z których dodajesz gruszkom nowe skille.
+## 🎬 Zobacz każdy ekran
 
-![Galaktyka skilli](docs/gify/galaktyka.gif)
+Kliknij nagranie, żeby je powiększyć. Projekty, maile i konta są na nich zmyślone.
 
-### Gruszko BÓG
-
-Ocenia ogrody, pilnuje commitów i wysyłania na GitHuba.
-
-![Gruszko BÓG](docs/gify/niebo.gif)
-
-### Biuro Bożka
-
-Poczta, pliki i kalendarz Google. Nic nie zostanie wysłane bez Twojej zgody.
-
-![Biuro Bożka](docs/gify/biuro.gif)
-
-### Bożek na pulpicie
-
-Przynosi wiadomości, rozmawia i tańczy, gdy gra muzyka.
-
-![Bożek na pulpicie](docs/gify/bozek.gif)
-
-### Spojrzenie na ekran
-
-Zaznaczasz fragment ekranu, a bożek go wyjaśnia.
-
-![Spojrzenie na ekran](docs/gify/spojrzenie.gif)
-
-### Rozmowa w osobnym oknie
-
-![Rozmowa w osobnym oknie](docs/gify/rozmowa.gif)
-
-### Menu i konta
-
-![Menu i konta](docs/gify/konta.gif)
+<table>
+<tr>
+<td align="center" width="50%" valign="top"><img src="docs/gify/planeta.gif" width="100%" alt="🌍 Wybór ogrodu"><br><b>🌍 Wybór ogrodu</b><br>Każde drzewo na planecie to jeden projekt.</td>
+<td align="center" width="50%" valign="top"><img src="docs/gify/galaktyka.gif" width="100%" alt="🌌 Galaktyka skilli"><br><b>🌌 Galaktyka skilli</b><br>Planety to repozytoria, z których dodajesz gruszkom skille.</td>
+</tr>
+<tr>
+<td align="center" width="50%" valign="top"><img src="docs/gify/niebo.gif" width="100%" alt="☀️ Gruszko BÓG"><br><b>☀️ Gruszko BÓG</b><br>Ocenia ogrody, pilnuje commitów i GitHuba.</td>
+<td align="center" width="50%" valign="top"><img src="docs/gify/biuro.gif" width="100%" alt="📬 Biuro Bożka"><br><b>📬 Biuro Bożka</b><br>Poczta, pliki i kalendarz. Nic nie wyjdzie bez Twojej zgody.</td>
+</tr>
+<tr>
+<td align="center" width="50%" valign="top"><img src="docs/gify/bozek.gif" width="100%" alt="🎧 Bożek na pulpicie"><br><b>🎧 Bożek na pulpicie</b><br>Przynosi wiadomości, rozmawia i tańczy.</td>
+<td align="center" width="50%" valign="top"><img src="docs/gify/rozmowa.gif" width="100%" alt="💬 Osobne okno rozmowy"><br><b>💬 Osobne okno rozmowy</b><br>Rozmowa z każdą postacią, obok innych programów.</td>
+</tr>
+<tr>
+<td align="center" width="50%" valign="top"><img src="docs/gify/spojrzenie.gif" width="100%" alt="🔍 Spojrzenie na ekran"><br><b>🔍 Spojrzenie na ekran</b><br>Zaznaczasz fragment, a bożek go wyjaśnia.</td>
+<td align="center" width="50%" valign="top"><img src="docs/gify/konta.gif" width="100%" alt="🔑 Menu i konta"><br><b>🔑 Menu i konta</b><br>Wszystkie miejsca i logowania w jednym menu.</td>
+</tr>
+</table>
 
 ## Czego potrzebujesz
 
