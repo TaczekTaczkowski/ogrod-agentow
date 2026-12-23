@@ -15,6 +15,12 @@ Porównanie z commitem `1172b61`.
 - **Klapsa w Roblox Studio** (wersja próbna): czyta grę bez pytania, ale każda zmiana czeka na „Zezwól”, także przy Auto-zgodzie i w trybie Rozkaz.
 - **Konto Roblox** (wersja próbna): logowanie w przeglądarce. Aplikacja zapamiętuje tylko nazwę i numer konta oraz Client ID, bez hasła i tokenów.
 
+### Bezpieczeństwo
+
+- Komendy, które publikują strony i paczki albo wysyłają pliki, pytają o zgodę także przy Auto-zgodzie.
+- Przed commitem i publikacją aplikacja rozpoznaje więcej rodzajów kluczy, między innymi Google, OpenAI, Stripe, Slack i npm. Przed publikacją sprawdza też duże pliki.
+- Commity z aplikacji nie używają ogólnego e-maila z ustawień Gita. Podpisuje je adres noreply z GitHuba albo, gdy GitHub nie jest połączony, `ogrod@localhost`.
+
 ### Pod spodem
 
 - Paleta kolorów jest w `src/shared/palette.ts`, wspólna dla rysunków i paczek.
@@ -68,11 +74,11 @@ Commit `9afaaee`.
 Znalezione podczas czytania kodu, jeszcze niepoprawione:
 
 1. Ekran trybów mówi, że komendy zawsze pytają o zgodę. Przy Auto-zgodzie i w trybie Rozkaz tak nie jest.
-2. Wysyłanie na GitHuba jest rozpoznawane po treści komendy. Przy Auto-zgodzie bez pytania może przejść skrypt, który wysyła coś w środku, a także komendy takie jak `vercel deploy`, `npm publish` i `curl`.
+2. Wysyłanie do internetu jest rozpoznawane po treści komendy. Przy Auto-zgodzie bez pytania może przejść skrypt, który wysyła coś w środku.
 3. Aplikacja odrzuca commit, który usuwa zapisany wcześniej klucz, bo sprawdza także skasowane linie.
 4. Escape na liście powiadomień prawdopodobnie przenosi też do ogrodu.
 5. Bardzo długie rozmowy mogą zwalniać aplikację.
-6. Wykrywanie kluczy nie zna wszystkich rodzajów, na przykład kluczy Google, OpenAI i Stripe. Przed publikacją na Vercelu nie jest też sprawdzana treść plików od 2 MB.
+6. Wykrywanie kluczy zna tylko popularne rodzaje. Zwykłego hasła wpisanego w kod nie rozpozna.
 7. Okno zgody dla Roblox Studio pokazuje `\n` zapisane w tekście skryptu jak prawdziwy koniec linii.
 8. W trakcie publikowania strony gruszki mogą zacząć pracę i zmieniać pliki.
 9. Nowy projekt o nazwie skasowanego pokazuje adres jego dawnej strony.

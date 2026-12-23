@@ -8,7 +8,10 @@ import { Friendly } from './github.ts'
 /** Hooki i fsmonitor to komendy zapisane w repozytorium. Aplikacja nie uruchamia ich po cichu. */
 const QUIET = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'core.quotePath=false']
 export const SECRET_FILE = /(^|\/)(\.env(\.(?!example$|sample$)[^/]*)?|id_(rsa|ed25519|ecdsa)|credentials\.json|[^/]+\.(pem|pfx|p12|key))$/i
-export const SECRET_TEXT = /gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{30,}|sk-ant-[\w-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----/
+export const SECRET_TEXT =
+  /gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{30,}|sk-(?:ant|proj|svcacct|admin)-[\w-]{20,}|AIza[\w-]{35}|GOCSPX-[\w-]{20,}|[sr]k_live_\w{16,}|xox[abprs]-[\w-]{10,}|npm_[A-Za-z0-9]{36}|(?:AKIA|ASIA)[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----/
+/** Podpis commitów, dopóki GitHub nie jest połączony. Ogólny adres z ustawień Gita bywa prywatny, więc go nie używamy. */
+const NO_EMAIL = 'ogrod@localhost'
 
 interface Out {
   ok: boolean
@@ -107,9 +110,10 @@ export class Git {
     const first = !this.isRepo(path)
     if (first) {
       await this.must(path, 'init', '-b', 'main')
-      if (!existsSync(join(path, '.gitignore'))) writeFileSync(join(path, '.gitignore'), 'node_modules\ndist\nout\n.env*\n*.log\n')
+      if (!existsSync(join(path, '.gitignore'))) writeFileSync(join(path, '.gitignore'), 'node_modules\ndist\nout\n.env*\n*.pem\n*.key\n*.log\n')
     }
-    if (first || !(await this.git(path, 'config', 'user.email')).out.trim()) await this.setAuthor(path)
+    const email = (await this.git(path, 'config', '--local', 'user.email')).out.trim()
+    if (!email || email === NO_EMAIL) await this.setAuthor(path)
     const files = await this.changes(path)
     if (!files.length) throw new Friendly('Nie ma czego zapisać: wszystko jest już w commitach.')
     if (files.some((file) => /(^|\/)node_modules\//.test(file))) throw new Friendly('Folder node_modules nie powinien trafić do commita. Dodaj go do .gitignore.')
@@ -138,8 +142,9 @@ export class Git {
     if (ok && login) {
       await this.must(path, 'config', 'user.name', login)
       await this.must(path, 'config', 'user.email', `${id}+${login}@users.noreply.github.com`)
-    } else if (!(await this.git(path, 'config', 'user.email')).out.trim()) {
-      throw new Friendly('Git nie wie, kto podpisuje commity. Połącz GitHuba w panelu Konta.')
+    } else {
+      await this.must(path, 'config', 'user.name', 'Ogrodnik')
+      await this.must(path, 'config', 'user.email', NO_EMAIL)
     }
   }
 

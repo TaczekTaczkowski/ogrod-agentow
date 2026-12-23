@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 import type { Account, PublishPlan } from '../shared/types.ts'
 import { Friendly } from './github.ts'
@@ -123,6 +123,26 @@ function projectName(path: string): string {
   return plain.replace(/[^a-z\d]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'ogrod'
 }
 
+/** Obrazki, filmy i czcionki bywają ogromne, a kluczy w nich nie ma. */
+const MEDIA = /\.(png|jpe?g|gif|webp|avif|ico|mp4|webm|mov|mp3|wav|ogg|woff2?|ttf|otf)$/i
+
+/** Szuka kluczy w pliku dowolnej wielkości, po kawałku. Kawałki nachodzą na siebie, żeby klucz nie zniknął na granicy. */
+function leaks(file: string): boolean {
+  const piece = Buffer.alloc(1024 * 1024)
+  const handle = openSync(file, 'r')
+  try {
+    let tail = ''
+    for (let size = readSync(handle, piece); size > 0; size = readSync(handle, piece)) {
+      const text = tail + piece.toString('latin1', 0, size)
+      if (SECRET_TEXT.test(text)) return true
+      tail = text.slice(-300)
+    }
+    return false
+  } finally {
+    closeSync(handle)
+  }
+}
+
 function survey(root: string): { files: number; secrets: string[]; leaked: string | null } {
   const result = { files: 0, secrets: [] as string[], leaked: null as string | null }
   const walk = (folder: string) => {
@@ -134,7 +154,7 @@ function survey(root: string): { files: number; secrets: string[]; leaked: strin
       else if (SECRET_FILE.test(name)) result.secrets.push(name)
       else if (entry.name !== '.vercelignore') {
         if (++result.files > MAX_FILES) throw new Friendly('Ten folder ma za dużo plików, żeby je sprawdzić przed publikacją.')
-        if (!result.leaked && entry.isFile() && statSync(full).size < 2_000_000 && SECRET_TEXT.test(readFileSync(full, 'utf8'))) result.leaked = name
+        if (!result.leaked && entry.isFile() && !MEDIA.test(name) && leaks(full)) result.leaked = name
       }
     }
   }

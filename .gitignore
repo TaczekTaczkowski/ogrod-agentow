@@ -10,3 +10,18 @@ CLAUDE.local.md
 INSTRUKCJA.md
 /design/
 /assets/
+
+# Klucze i prywatne dane, nigdy na GitHuba
+*.pem
+*.key
+*.pfx
+*.p12
+id_rsa*
+id_ed25519*
+credentials*.json
+.npmrc
+.vercel/
+rozmowy.md
+roblox.json
+ogrod.json
+/pamiec/

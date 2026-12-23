@@ -242,7 +242,7 @@ W biurze bożka jest 13 sekretów. Klikaj w przedmioty, a za każdy znaleziony z
 
 ## Automatyczne zezwalanie
 
-Przełącznik „Auto-zgoda” u góry ekranu sprawia, że gruszki, Jesion i Gruszko BÓG nie pytają o zgodę na komendy, zmiany plików, rozkazy i commity. Każda taka akcja zostawia wpis w rozmowie. Domyślnie jest wyłączony, a ustawienie zostaje po ponownym uruchomieniu. Zawsze pytamy o pocztę, pliki i kalendarz Google, o wysyłanie na GitHuba, o zmiany w Roblox Studio, o publikację przyciskiem na Vercelu oraz o decyzje z gotowymi odpowiedziami. Uwaga: gruszka z Auto-zgodą może sama uruchomić inną komendę, która wysyła coś do internetu, na przykład `vercel deploy`.
+Przełącznik „Auto-zgoda” u góry ekranu sprawia, że gruszki, Jesion i Gruszko BÓG nie pytają o zgodę na komendy, zmiany plików, rozkazy i commity. Każda taka akcja zostawia wpis w rozmowie. Domyślnie jest wyłączony, a ustawienie zostaje po ponownym uruchomieniu. Zawsze pytamy o pocztę, pliki i kalendarz Google, o wysyłanie na GitHuba, o zmiany w Roblox Studio, o publikację przyciskiem na Vercelu oraz o decyzje z gotowymi odpowiedziami. Pytamy też o znane komendy, które wysyłają coś do internetu, na przykład `vercel deploy`, `npm publish` albo `curl` z plikiem. Skrypt, który wysyła coś w środku, może jednak przejść bez pytania.
 
 ## Zgody w trybie Rozkaz
 

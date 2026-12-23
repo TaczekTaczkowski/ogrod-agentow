@@ -93,8 +93,18 @@ const alwaysAsk: HookCallback = async (input) =>
     ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask' } }
     : {}
 
-/** Komendy, które wysyłają coś na GitHuba. */
-const SENDS_OUT = /\bgit(\.exe)?\b[^\n;&|]*\bpush\b|\bgh(\.exe)?\s/i
+/** Komendy, które wysyłają coś do internetu: GitHub, publikowanie stron i paczek, wysyłanie plików. Zawsze czekają na użytkownika. */
+const SENDS_OUT = new RegExp(
+  [
+    String.raw`\bgit(\.exe)?\b[^\n;&|]*\bpush\b`,
+    String.raw`\bgh(\.exe)?\s`,
+    String.raw`(?<![\w@.-])(vercel|netlify|wrangler|firebase|surge|heroku|flyctl|scp|sftp|ftp|rsync)(\.exe|\.cmd)?(@[\w.-]+)?(?=["'\s]|$)`,
+    String.raw`\b(npm|npx|pnpm|yarn|bun)(\.cmd|\.exe)?\b[^\n;&|]*\b(publish|deploy)\b`,
+    String.raw`\bcurl(\.exe)?\b[^\n;|]*\s((?-i:-[a-zA-Z]*[dFT])|--(data|form|upload-file|json)|(-X|--request)\s*["']?(POST|PUT|PATCH))`,
+    String.raw`\b(Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b[^\n;|]*\s-(Method\s+["']?(Post|Put|Patch)|Body|InFile|Form)\b`
+  ].join('|'),
+  'i'
+)
 
 /** Czy wskazany plik leży w podanym folderze. */
 function inside(folder: string, path: unknown): boolean {
@@ -298,7 +308,7 @@ export class Agent {
     for (const ask of this.state.asks) if (this.mayPass(ask)) this.pending.get(ask.id)?.(true)
   }
 
-  /** Pytania z odpowiedziami, usługi Google i wysyłka na GitHuba zawsze czekają na użytkownika. */
+  /** Pytania z odpowiedziami, usługi Google i wysyłka do internetu zawsze czekają na użytkownika. */
   private mayPass(ask: Omit<Ask, 'id'>): boolean {
     return !ask.options && !ask.manual && !this.context.services && (this.context.autoAllow?.() ?? false)
   }
