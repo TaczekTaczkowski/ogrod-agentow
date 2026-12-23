@@ -1,6 +1,8 @@
 import { GOD_ID, TREE_ID, type ActorId } from '../../../shared/types'
-import { half, SKIN, type PearId } from './pear'
+import { half, skinOf, type PearId } from './pear'
 import { box, disc, INK, layer, line, mix, outlined, type Ctx } from './pixel'
+import { pearFile, treeFile } from '../../../shared/packs'
+import { remember, skin as worn } from './skin'
 
 /** Portrety są w dwóch wielkościach, w pikselach gry. Każda jest narysowana osobno, bez zmniejszania. */
 export const BUST = { small: 18, big: 36 }
@@ -51,7 +53,7 @@ const HATS: Record<PearId | 'god', (c: Ctx, px: number) => void> = {
 }
 
 function pear(c: Ctx, id: PearId | 'god', px: number): void {
-  const skin = id === 'god' ? '#ffcb47' : SKIN[id]
+  const { skin, dye } = id === 'god' ? { skin: '#ffcb47', dye: (color: string) => color } : skinOf(id)
   box(c, '#7d4c2e', M - 0.5, 1, 1, 4)
   if (id !== 'faworytka') {
     box(c, '#4a9640', M + 1, 1.5, 4, 1.5)
@@ -60,9 +62,9 @@ function pear(c: Ctx, id: PearId | 'god', px: number): void {
   // Ten sam obrys co w ogrodzie, dwa razy mniejszy
   for (let y = 3.5; y < 17; y += px) {
     const w = half(Math.min(33, 7.5 + (y - 3.5) * 1.88)) * 0.53
-    box(c, skin, M - w, y, w * 2, px)
-    box(c, mix(skin, '#5a3422', 0.24), M + w * 0.62, y, w * 0.38, px)
-    if (y > 9 && y < 14) box(c, mix(skin, '#fffaea', 0.5), M - w + 1, y, 1, px)
+    box(c, dye(skin), M - w, y, w * 2, px)
+    box(c, dye(mix(skin, '#5a3422', 0.24)), M + w * 0.62, y, w * 0.38, px)
+    if (y > 9 && y < 14) box(c, dye(mix(skin, '#fffaea', 0.5)), M - w + 1, y, 1, px)
   }
   HATS[id](c, px)
   for (const side of [-1, 1]) {
@@ -112,12 +114,15 @@ function tree(c: Ctx, theme: number, px: number): void {
   for (const x of [-1.5, 1]) box(c, INK, M + x, 13, px, px)
 }
 
-const made = new Map<string, HTMLCanvasElement>()
+const made = remember<string, HTMLCanvasElement>()
 
 export function bust(id: ActorId, theme: number, size: number): HTMLCanvasElement {
   const key = `${id}|${theme}|${size}`
   let image = made.get(key)
   if (image) return image
+  const file = size === BUST.big ? 'portret.png' : 'portret-maly.png'
+  const own = worn()?.images[id === GOD_ID ? `bog/${file}` : id === TREE_ID ? treeFile(file) : pearFile(id, file)]
+  if (own) return own
   const res = size / 18
   const c = layer(18, 18, res)
   if (id === TREE_ID) tree(c, theme, 1 / res)

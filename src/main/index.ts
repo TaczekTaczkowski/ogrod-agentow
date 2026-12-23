@@ -1,15 +1,20 @@
 import { existsSync, rmSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { query } from '@anthropic-ai/claude-agent-sdk'
+import { getSessionInfo, query } from '@anthropic-ai/claude-agent-sdk'
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, shell, type IpcMainInvokeEvent, type NativeImage } from 'electron'
-import { AGENT_IDS, CALENDAR_DAYS, GOD_ID, GOD_MODES, MEETING_WISHES, OFFICE_ID, TREE_ID, isRead, type ActorId, type AgentId, type Area, type Layout, type Notice, type OpenTarget, type Perch, type Result } from '../shared/types'
-import { connectAccount, readAccounts } from './accounts'
+import { AGENT_IDS, CALENDAR_DAYS, GOD_ID, GOD_MODES, MEETING_WISHES, OFFICE_ID, TREE_ID, isRead, type ActorId, type AgentId, type Area, type Layout, type Notice, type OpenTarget, type Perch, type PublishPlan, type Result, type StudioStatus, type World } from '../shared/types'
+import type { PackSource } from '../shared/packs'
+import { connectAccount, openTerminal, readAccounts } from './accounts'
+import { Roblox } from './roblox'
+import { studioStatus } from './studio'
+import { Vercel } from './vercel'
 import { planOnlyEnv } from './env'
 import { Friendly } from './github'
 import { Keeper } from './keeper'
 import { Look } from './look'
 import { Music } from './music'
 import { CONNECTORS_PAGE, googleLink } from './office'
+import { Packs } from './packs'
 import { Pal } from './pal'
 
 // Usuwamy klucze także z samej aplikacji, zanim cokolwiek ruszy.
@@ -142,6 +147,8 @@ const keeper = new Keeper({
   file: join(app.getPath('userData'), 'ogrod.json'),
   home: app.getPath('home'),
   journal: join(app.getPath('userData'), 'rozmowy.md'),
+  memory: join(app.getPath('userData'), 'pamiec'),
+  hasSession: async (id) => !!(await getSessionInfo(id)),
   onNotice: showNotice,
   inOffice: () => office?.isFocused() || (!!talk?.isFocused() && keeper.getState().talk?.who === OFFICE_ID),
   // Tekst przychodzi po kawałku, więc ekran odświeżamy najwyżej co 40 ms.
@@ -154,6 +161,16 @@ const keeper = new Keeper({
   }
 })
 
+/** Paczki grafik. Każde otwarte okno od razu zakłada nową. */
+const packs = new Packs(join(app.getPath('userData'), 'paczki'), join(app.getPath('userData'), 'paczka.json'), (pack) => {
+  for (const window of [win, pal.window, office, talk, look.window]) if (window && !window.isDestroyed()) window.webContents.send('packs:worn', pack)
+})
+
+const ROBLOX_APPS = 'https://create.roblox.com/dashboard/credentials?activeTab=OAuthTab'
+const roblox = new Roblox(join(app.getPath('userData'), 'roblox.json'), (url) => shell.openExternal(url))
+
+const vercel = new Vercel(env, join(app.getPath('userData'), 'narzedzia'))
+
 const music = new Music(env, (on) => keeper.setMusic(on))
 
 type Rules = Record<string, (...args: unknown[]) => boolean>
@@ -161,6 +178,7 @@ const askedBy = (who: 'god' | 'bozek', askId: unknown) => keeper.getState()[who]
 
 /** Okienko bożka: rozmowa z nim i z Gruszko BOGIEM oraz otwieranie okien. */
 const PAL_CAN: Rules = {
+  'packs:current': () => true,
   'garden:get': () => true,
   'garden:send': (id) => id === GOD_ID || id === OFFICE_ID,
   'garden:stop': (id) => id === GOD_ID || id === OFFICE_ID,
@@ -179,10 +197,11 @@ const PAL_CAN: Rules = {
 }
 
 /** Okno ze zdjęciem ekranu: tylko obejrzeć, wysłać albo zamknąć. */
-const LOOK_CAN: Rules = Object.fromEntries(['garden:get', 'look:image', 'look:ready', 'look:send', 'look:close'].map((name) => [name, () => true]))
+const LOOK_CAN: Rules = Object.fromEntries(['garden:get', 'packs:current', 'look:image', 'look:ready', 'look:send', 'look:close'].map((name) => [name, () => true]))
 
 /** Okno biura: tylko bożek i jego poczta. */
 const OFFICE_CAN: Rules = {
+  'packs:current': () => true,
   'garden:get': () => true,
   'garden:send': (id) => id === OFFICE_ID,
   'garden:stop': (id) => id === OFFICE_ID,
@@ -196,7 +215,7 @@ const OFFICE_CAN: Rules = {
 
 /** Osobne okno rozmowy: pisanie z każdą postacią i odpowiadanie na jej prośby. */
 const TALK_CAN: Rules = {
-  ...Object.fromEntries(['garden:get', 'garden:send', 'garden:stop', 'garden:answer', 'god:mode', 'talk:turn', 'talk:close'].map((name) => [name, () => true])),
+  ...Object.fromEntries(['garden:get', 'packs:current', 'garden:send', 'garden:stop', 'garden:answer', 'god:mode', 'talk:turn', 'talk:close'].map((name) => [name, () => true])),
   'accounts:connect': (id) => id === 'claude'
 }
 
@@ -216,6 +235,11 @@ const agentId = (value: unknown): AgentId => {
   const id = AGENT_IDS.find((known) => known === value)
   if (!id) throw new Error('Nieznana gruszka')
   return id
+}
+
+const readWorld = (value: unknown): World => {
+  if (value !== 'zwykly' && value !== 'roblox') throw new Error('Nieznana planeta')
+  return value
 }
 
 const readArea = (value: unknown): Area | null => {
@@ -242,9 +266,38 @@ async function attempt<T>(action: () => Promise<T> | T): Promise<Result<T>> {
   }
 }
 
-handle('accounts:get', () => readAccounts(env))
+handle('packs:current', () => packs.current())
+handle('packs:list', () => packs.list())
+handle('packs:use', (id) => attempt(() => (packs.use(id === null ? null : text(id)), packs.list())))
+handle('packs:import', () =>
+  attempt(async () => {
+    const result = await dialog.showOpenDialog(win!, { title: 'Wybierz folder paczki, czyli ten z plikiem pack.json', buttonLabel: 'Wczytaj paczkę', properties: ['openDirectory'] })
+    if (!result.canceled && result.filePaths[0]) packs.import(result.filePaths[0])
+    return packs.list()
+  })
+)
+handle('packs:export', (source) =>
+  attempt(async () => {
+    shell.showItemInFolder(join(packs.export(source as PackSource), 'pack.json'))
+    return packs.list()
+  })
+)
+handle('packs:remove', (id) => attempt(async () => (await packs.remove(text(id)), packs.list())))
+handle('packs:folder', () => packs.open())
+handle('accounts:get', async () => {
+  const [known, site] = await Promise.all([readAccounts(env), vercel.account()])
+  return { ...known, vercel: site, roblox: roblox.account() }
+})
+handle('roblox:client', () => roblox.clientId)
+handle('roblox:login', (id) => attempt(async () => (await roblox.login(text(id)), win?.show(), win?.focus(), null)))
+handle('roblox:logout', () => roblox.logout())
+handle('roblox:page', () => shell.openExternal(ROBLOX_APPS))
+// Dwa okna pytające naraz dostają tę samą odpowiedź.
+let asking: Promise<StudioStatus> | null = null
+handle('roblox:studio', () => (asking ??= studioStatus().finally(() => (asking = null))))
 handle('accounts:connect', (id) => {
   if (id === 'google') return shell.openExternal(CONNECTORS_PAGE)
+  if (id === 'vercel') return openTerminal(vercel.loginCommand(), vercel.loginEnv)
   if (id !== 'claude' && id !== 'github') throw new Error('Nieznane konto')
   return connectAccount(id, env)
 })
@@ -265,6 +318,18 @@ handle('git:commit', (path, message) => attempt(() => keeper.commit(text(path), 
 handle('git:push', (path) => attempt(() => keeper.push(text(path))))
 handle('git:open', async (path) => {
   const link = await keeper.repoLink(text(path))
+  if (link) await shell.openExternal(link)
+})
+handle('vercel:plan', (path) => attempt(() => vercel.plan(keeper.calm(text(path)))))
+handle('vercel:publish', (path, seen) =>
+  attempt(async () => {
+    const link = await vercel.publish(keeper.calm(text(path)), seen as PublishPlan)
+    keeper.setSite(text(path), link)
+    return link
+  })
+)
+handle('vercel:open', async (path) => {
+  const link = keeper.site(text(path))
   if (link) await shell.openExternal(link)
 })
 handle('look:open', () => openLook())
@@ -359,22 +424,24 @@ handle('galaxy:remove', (id) =>
     return null
   })
 )
-handle('garden:create', (name) =>
+handle('garden:create', (name, world) =>
   attempt(() => {
-    keeper.createGarden(text(name))
+    keeper.createGarden(text(name), readWorld(world))
     return null
   })
 )
-handle('garden:add', async () => {
+handle('garden:add', async (world) => {
   const result = await dialog.showOpenDialog(win!, {
     title: 'Wybierz folder projektu na nowy ogród',
     ...(existsSync(ROOT) && { defaultPath: ROOT }),
     buttonLabel: 'Załóż ogród',
     properties: ['openDirectory', 'createDirectory']
   })
-  if (result.canceled || !result.filePaths[0]) return false
-  keeper.addGarden(result.filePaths[0])
-  return true
+  return attempt(() => {
+    if (result.canceled || !result.filePaths[0]) return false
+    keeper.addGarden(result.filePaths[0], readWorld(world))
+    return true
+  })
 })
 
 const webPreferences = {
@@ -563,6 +630,7 @@ function createWindow(): void {
   current.on('focus', () => {
     if (!settling) settle()
     keeper.scanRoot()
+    packs.refresh()
     // Po zalogowaniu użytkownik wraca do okna, więc od razu sprawdzamy, czy już można pracować.
     if (keeper.getState().accountProblem) void keeper.refreshLimits()
   })

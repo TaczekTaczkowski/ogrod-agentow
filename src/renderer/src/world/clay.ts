@@ -1,4 +1,4 @@
-import { mix } from './pixel'
+import { tint } from './pixel'
 
 // Rzeźba dla największej postaci. Każdy kształt ma wysokość, z wysokości liczymy światło,
 // a wynik sprowadzamy do kilku płaskich tonów: cień, baza i światło.
@@ -16,14 +16,13 @@ const RAMPS: Record<Material, string[]> = {
   cosmos: ['#8f3029', '#8f3029', '#c94c3a', '#c94c3a', '#c94c3a', '#ef6a50', '#ef6a50', '#ff8f70']
 }
 const NAMES = Object.keys(RAMPS) as Material[]
-const COLORS = NAMES.map((name) => RAMPS[name].map(pack))
 const SHINY = new Set<Material>(['gold', 'gem', 'skin'])
 const EMPTY = -1e6
 /** Większy skok wysokości to krawędź, a nie zbocze. */
 const CLIFF = 9
 
 function pack(color: string): number {
-  const n = parseInt(mix(color, color, 0).slice(1), 16)
+  const n = parseInt(tint(color).slice(1), 16)
   return (255 << 24) | ((n & 255) << 16) | (n & 0xff00) | (n >> 16)
 }
 
@@ -133,6 +132,7 @@ export class Clay {
   /** Liczy światło i oddaje gotowy obrazek. */
   fire(): Fired {
     const { w, h, z, mat, s } = this
+    const colors = NAMES.map((name) => RAMPS[name].map(pack))
     const image = document.createElement('canvas')
     image.width = w
     image.height = h
@@ -150,7 +150,7 @@ export class Clay {
         const here = z[o]
         if (here === EMPTY) continue
         const [left, right, up, down] = [at(i - 1, j), at(i + 1, j), at(i, j - 1), at(i, j + 1)]
-        const ramp = COLORS[mat[o]]
+        const ramp = colors[mat[o]]
         const dx = slope(left, here, right) * s
         const dy = slope(up, here, down) * s
         const long = Math.sqrt(dx * dx + dy * dy + 1)

@@ -1,6 +1,6 @@
 import { Icon } from './Icon'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react'
-import { GOD_ID, GOD_NAME, type AppState, type GardenInfo, type GitInfo } from '../../shared/types'
+import { GOD_ID, GOD_NAME, type AppState, type GardenInfo, type GitInfo, type PublishPlan, type World } from '../../shared/types'
 import { Conversation } from './Conversation'
 import { SidePanel } from './Resize'
 import { DetachButton, TalkAway } from './Talk'
@@ -221,14 +221,75 @@ function GitPanel({ state }: { state: AppState }) {
   if (!list.length) return <p className="hint">Nie masz jeszcze żadnego ogrodu.</p>
   return (
     <ul className="offers repos">
-      {[...list].sort((a, b) => Number(b.path === state.active) - Number(a.path === state.active)).map((info) => (
-        <Repository key={info.path} info={info} busy={(state.gardens.find((garden) => garden.path === info.path)?.working ?? 0) > 0} />
-      ))}
+      {[...list].sort((a, b) => Number(b.path === state.active) - Number(a.path === state.active)).map((info) => {
+        const garden = state.gardens.find((other) => other.path === info.path)
+        return <Repository key={info.path} info={info} busy={(garden?.working ?? 0) > 0} world={garden?.world ?? 'zwykly'} site={garden?.site ?? null} />
+      })}
     </ul>
   )
 }
 
-function Repository({ info, busy }: { info: GitInfo; busy: boolean }) {
+/** Publikowanie strony na Vercelu: najpierw pokazuje, co poleci, a wysyła dopiero po zgodzie. */
+function Publish({ path, site, busy }: { path: string; site: string | null; busy: boolean }) {
+  const [step, setStep] = useState<'rest' | 'checking' | 'sending'>('rest')
+  const [plan, setPlan] = useState<PublishPlan | null>(null)
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
+
+  async function check() {
+    setStep('checking')
+    setResult(null)
+    const next = await window.garden.planPublish(path)
+    setStep('rest')
+    if (next.ok) setPlan(next.value)
+    else setResult({ ok: false, text: next.error })
+  }
+
+  async function send(seen: PublishPlan) {
+    setPlan(null)
+    setStep('sending')
+    const done = await window.garden.publish(path, seen)
+    setStep('rest')
+    setResult(done.ok ? { ok: true, text: `Opublikowano: ${done.value}` } : { ok: false, text: done.error })
+  }
+
+  return (
+    <>
+      {site && (
+        <button className="link" title="Otwórz stronę" onClick={() => void window.garden.openSite(path)}>
+          {site.replace('https://', '')}
+        </button>
+      )}
+      {plan ? (
+        <div className="pb publish" role="group" aria-label="Zgoda na publikację">
+          <p>Strona będzie publiczna w internecie.</p>
+          <p>Konto Vercel: {plan.account}</p>
+          <p>Projekt: {plan.project}. {plan.exists ? 'Już tam jest, więc jego obecna strona zostanie zastąpiona.' : 'Powstanie nowy.'}</p>
+          <p>Pliki w folderze: {plan.files}</p>
+          {plan.secrets.length > 0 && <p>Nie wyślę tajnych plików, dopiszę je do .vercelignore: {plan.secrets.join(', ')}</p>}
+          <div className="naming-actions">
+            <button className="pb allow" disabled={busy} onClick={() => void send(plan)}>
+              Zezwól
+            </button>
+            <button className="pb light" onClick={() => setPlan(null)}>
+              Odrzuć
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button className="pb light push" disabled={busy || step !== 'rest'} onClick={() => void check()}>
+          {step === 'checking' ? 'Sprawdzam...' : step === 'sending' ? 'Publikuję, to może potrwać kilka minut...' : site ? 'Opublikuj nową wersję' : 'Opublikuj na Vercelu'}
+        </button>
+      )}
+      {result && (
+        <p role="status" className={`pb notice ${result.ok ? '' : 'bad'}`}>
+          {result.text}
+        </p>
+      )}
+    </>
+  )
+}
+
+function Repository({ info, busy, world, site }: { info: GitInfo; busy: boolean; world: World; site: string | null }) {
   const [message, setMessage] = useState('')
   const [running, setRunning] = useState(false)
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
@@ -276,7 +337,8 @@ function Repository({ info, busy }: { info: GitInfo; busy: boolean }) {
           {running ? 'Chwila...' : info.remote ? 'Wyślij na GitHuba' : 'Załóż prywatne repozytorium i wyślij'}
         </button>
       )}
-      {busy && <small>Ktoś tu jeszcze pracuje, więc commity poczekają.</small>}
+      {world === 'zwykly' && <Publish path={info.path} site={site} busy={busy || running} />}
+      {busy && <small>Ktoś tu jeszcze pracuje, więc commity i publikacja poczekają.</small>}
       {(result || info.error) && (
         <p role="status" className={`pb notice ${result?.ok ? '' : 'bad'}`}>
           {result?.text ?? info.error}

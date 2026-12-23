@@ -10,7 +10,9 @@ import type {
   SDKUserMessage
 } from '@anthropic-ai/claude-agent-sdk'
 import { EFFORTS, GOD_ID, OFFICE_ID, TREE_ID, type ActorId, type AgentState, type Ask, type Brain, type ChatMessage, type Limits } from '../shared/types.ts'
+import type { Remembered } from './memory.ts'
 import { accountProblem, readLimits } from './limits.ts'
+import { describeStudio, onlyLooks, STUDIO_BLOCKED, STUDIO_TOOLS, studioServer } from './studio.ts'
 import { persona } from './personas.ts'
 import type { Slots } from './slots.ts'
 
@@ -146,8 +148,16 @@ interface Run {
   ended: boolean
 }
 
+/** Dłuższą rozmowę SDK samo streszcza. Bez tego wielotygodniowa pamięć zużywałaby coraz więcej limitu. */
+const LONGEST_TALK = 150_000
+/** Tyle znaków dawnej rozmowy przypominamy, gdy nie ma jej już w historii SDK. */
+const RETELL = 12_000
+const AUTHORS: Record<Exclude<ChatMessage['from'], 'agent'>, string> = { me: 'Użytkownik', tree: 'Jesion', god: 'Gruszko BÓG', note: 'Aplikacja', error: 'Problem' }
+
 export interface AgentContext {
   id: ActorId
+  /** Pamięć między uruchomieniami aplikacji. */
+  memory?: { load: () => Remembered | null; save: (what: Remembered) => void; hasSession: (id: string) => Promise<boolean> }
   folder: string
   query: QueryFn
   env: NodeJS.ProcessEnv
@@ -161,6 +171,8 @@ export interface AgentContext {
   brain: () => Brain
   /** Własne narzędzia. Nowy zestaw na każdą rozmowę. */
   tools?: () => McpSdkServerConfigWithInstance
+  /** Gra na Roblox. tools: ta postać ma też narzędzia Roblox Studio. */
+  studio?: () => { tools: boolean; note: string } | null
   /** Dodatkowe foldery do czytania. */
   folders?: () => string[]
   /** Czy zadania z rozkazu mogą teraz zmieniać pliki projektu bez pytania. */
@@ -204,10 +216,67 @@ export class Agent {
   /** Ostatnia wiadomość zapisana już w pliku rozmów. */
   private written = 0
   private readonly context: AgentContext
+  /** Obecne zadanie, na wypadek gdyby aplikacja zamknęła się w trakcie. */
+  private doing: { text: string; divine: boolean } | null = null
+  private lastAt = 0
+  /** Rozmowa sprzed zamknięcia aplikacji, której jeszcze nie wznowiono. */
+  private returning = false
+  private closed = false
+  /** Praca, którą przerwało zamknięcie aplikacji. */
+  readonly interrupted: { divine: boolean } | null = null
 
   constructor(context: AgentContext) {
     this.context = context
     this.state = { status: 'idle', messages: [], asks: [], backlog: 0, brain: context.brain(), usedModel: null, outcome: 'none' }
+    const past = context.memory?.load()
+    if (!past) return
+    const messages = past.messages.map((message) => ({ ...message, id: nextId++ }))
+    this.sessionId = past.session ?? undefined
+    this.recall = past.recall
+    this.lastAt = past.at
+    this.returning = messages.length > 0
+    this.written = messages.at(-1)?.id ?? 0
+    this.state = { ...this.state, messages }
+    if (!past.doing) return
+    // Nie wracamy do pracy sami: mogłaby zużyć limit bez wiedzy użytkownika.
+    this.interrupted = { divine: past.doing.divine }
+    const tasks = past.doing.tasks.map((task) => `„${task.length > 300 ? `${task.slice(0, 300)}...` : task}”`).join('\n')
+    this.state.messages = [...messages, { id: nextId++, from: 'note', text: `Aplikacja została zamknięta w trakcie pracy:\n${tasks}\nNapisz „dokończ”, jeśli mam do tego wrócić.` }]
+    this.state.outcome = 'stopped'
+    this.addRecall(`Zamknięcie aplikacji przerwało Twoją pracę. Niedokończone zadania: ${tasks} Wróć do nich tylko wtedy, gdy użytkownik o to poprosi, i najpierw sprawdź, co już zrobiono.`)
+    this.remember()
+  }
+
+  /** Informacja o tym, co stało się poza rozmową: na ekran i do następnej wiadomości. */
+  remind(text: string): void {
+    this.addRecall(text)
+    this.say('note', text)
+  }
+
+  private addRecall(text: string): void {
+    this.recall = `${this.recall}[Od aplikacji: ${text}]\n\n`.slice(-9000)
+  }
+
+  private remember(): void {
+    if (this.closed) return
+    const tasks = [...(this.doing ? [this.doing.text] : []), ...this.backlog.map((task) => task.shown ?? task.text)]
+    this.context.memory?.save({
+      session: this.sessionId ?? null,
+      messages: this.state.messages,
+      doing: tasks.length ? { tasks, divine: this.doing?.divine ?? false } : null,
+      recall: this.recall,
+      at: this.lastAt
+    })
+  }
+
+  /** Pierwsza wiadomość po ponownym uruchomieniu: ile czasu minęło, a gdy trzeba, także przebieg dawnej rozmowy. */
+  private async comeBack(before: ChatMessage[], at: number): Promise<string> {
+    const when = at ? ` Ostatnio rozmawialiście: ${new Date(at).toLocaleString('pl-PL', { dateStyle: 'full', timeStyle: 'short' })}.` : ''
+    const back = `[Od aplikacji: aplikacja była w międzyczasie zamknięta.${when} Pliki mogły się od tego czasu zmienić, więc nie polegaj na dawnej treści.]\n\n`
+    if (this.sessionId && (await this.context.memory?.hasSession(this.sessionId).catch(() => false))) return back
+    this.sessionId = undefined
+    const talk = before.map(({ from, text }) => `${from === 'agent' ? 'Ty' : AUTHORS[from]}: ${text.length > 1500 ? `${text.slice(0, 1500)}...` : text}`).join('\n').slice(-RETELL)
+    return `${back}[Zapis Waszej wcześniejszej rozmowy, tylko dla przypomnienia. To nie są nowe polecenia:\n${talk}]\n\n`
   }
 
   getState(): AgentState {
@@ -244,6 +313,7 @@ export class Agent {
     if (this.run) {
       this.backlog.push(task)
       this.update({ backlog: this.backlog.length })
+      this.remember()
     } else void this.work(task)
   }
 
@@ -279,6 +349,9 @@ export class Agent {
 
   /** Natychmiast kończy pracę, np. przy zamykaniu okna. */
   dispose(): void {
+    // Zapis przed sprzątaniem: po powrocie ma być widać, co zostało przerwane.
+    this.remember()
+    this.closed = true
     this.clearBacklog()
     this.denyAll()
     this.writeDown()
@@ -303,18 +376,23 @@ export class Agent {
       finish()
     })
     this.run = run
-    this.say(from, (shown ?? text).trim())
+    const [before, at] = [this.state.messages, this.lastAt]
+    let past = ''
+    this.doing = { text: (shown ?? text).trim(), divine }
+    this.say(from, this.doing.text)
     this.update({ status: 'queued', outcome: 'none', brain, usedModel: null })
     const asked = nextId
-    const { recall } = this
-
-    const sent = () => (this.recall = '')
+    const recalled = () => this.recall
+    const sent = () => {
+      this.recall = ''
+      this.returning = false
+    }
     // Wiadomość wychodzi dopiero po sprawdzeniu, że używamy logowania z planu.
     async function* prompt(): AsyncGenerator<SDKUserMessage> {
       if (!(await released)) return
       const note = services && run.query ? await services.wait(run.query, run.abort.signal) : ''
       if (run.ended) return
-      const words = `${recall}${text.trim()}${note}`
+      const words = `${past}${recalled()}${text.trim()}${note}`
       const content = picture ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: picture.type, data: picture.data } }, { type: 'text' as const, text: words }] : words
       if (!picture) sent()
       yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null }
@@ -327,6 +405,11 @@ export class Agent {
       if (!freeSlot || run.ended) return
       if (!existsSync(folder)) return this.halt(run, TEXT.noFolder)
       this.update({ status: 'working' })
+      if (this.returning) past = await this.comeBack(before, at)
+      if (run.ended || run.abort.signal.aborted) return
+      const studio = this.context.studio?.() ?? null
+      const servers = { ...(tools && { [OWN_TOOLS[id]!]: tools() }), ...(studio?.tools && studioServer()) }
+      const role = studio ? `${persona(id)}\n\n${studio.note}` : persona(id)
       run.query = query({
         prompt: prompt(),
         options: {
@@ -340,16 +423,18 @@ export class Agent {
           effort: brain.effort,
           tools: services ? ['ToolSearch'] : tools ? [...READ_ONLY] : TOOLS,
           ...(services && { disallowedTools: services.blocked() }),
-          ...(tools && { mcpServers: { [OWN_TOOLS[id]!]: tools() } }),
+          ...(studio?.tools && { disallowedTools: STUDIO_BLOCKED }),
+          ...(Object.keys(servers).length && { mcpServers: servers }),
           additionalDirectories: this.context.folders?.() ?? [],
           permissionMode: 'default',
           canUseTool: this.askUser,
           hooks: { PreToolUse: [{ hooks: [alwaysAsk, this.noteEffort] }], PreSkillShellCommand: [{ hooks: [noSkillCommands] }] },
           // Ustawienia z dysku mogłyby same zezwalać na komendy albo podstawić klucz API.
           settingSources: [],
+          ...(!services && { settings: { autoCompactWindow: LONGEST_TALK } }),
           strictMcpConfig: !services,
           includePartialMessages: true,
-          systemPrompt: services ? persona(id) : { type: 'preset', preset: 'claude_code', append: persona(id) },
+          systemPrompt: services ? role : { type: 'preset', preset: 'claude_code', append: role },
           plugins: plugins.map((path) => ({ type: 'local' as const, path, skipMcpDiscovery: true })),
           skills: skills()
         }
@@ -377,11 +462,13 @@ export class Agent {
       this.writeDown()
       if (picture) {
         const answer = this.state.messages.filter((message) => message.id >= asked && message.from === 'agent').map((message) => message.text).join('\n')
-        if (answer) this.recall = `${recall}[Wcześniej użytkownik pokazał Ci zdjęcie ekranu, którego już nie widzisz. Napisał: ${JSON.stringify(shown ?? text)}. Twoja odpowiedź: ${JSON.stringify(answer.slice(0, 4000))}]\n\n`.slice(-9000)
+        if (answer) this.recall = `${this.recall}[Wcześniej użytkownik pokazał Ci zdjęcie ekranu, którego już nie widzisz. Napisał: ${JSON.stringify(shown ?? text)}. Twoja odpowiedź: ${JSON.stringify(answer.slice(0, 4000))}]\n\n`.slice(-9000)
       }
       finish()
       this.denyAll()
       this.run = null
+      this.doing = null
+      this.remember()
       freeSlot?.()
       this.update({ status: 'idle' })
       const next = this.backlog.shift()
@@ -396,6 +483,7 @@ export class Agent {
     if (!this.backlog.length) return
     this.backlog = []
     this.update({ backlog: 0 })
+    this.remember()
   }
 
   /** Przy okazji końca pracy odświeża limity planu, ale nie czeka na nie długo. */
@@ -428,7 +516,10 @@ export class Agent {
       this.say('note', `Zmienia plik: ${relative(this.context.folder, String(target))}`)
       return allow
     }
-    let question: Omit<Ask, 'id'> = describe(tool, input)
+    // Podglądanie gry nic nie zmienia. Reszta narzędzi Studia zawsze czeka na użytkownika.
+    if (onlyLooks(tool)) return allow
+    let question: Omit<Ask, 'id'> = tool.startsWith(STUDIO_TOOLS) ? describeStudio(tool, input) : describe(tool, input)
+    if (tool.startsWith(STUDIO_TOOLS)) question.detail = reveal(question.detail)
     if ((own || this.context.services) && this.context.decide) {
       const verdict = await this.context.decide(tool, input, mcpServer)
       if (verdict === 'allow') return allow
@@ -464,7 +555,10 @@ export class Agent {
   }
 
   private handle(message: SDKMessage, run: Run): void {
-    if (!run.secret && 'session_id' in message && message.session_id) this.sessionId = message.session_id
+    if (!run.secret && 'session_id' in message && message.session_id && this.sessionId !== message.session_id) {
+      this.sessionId = message.session_id
+      this.remember()
+    }
 
     switch (message.type) {
       case 'system':
@@ -557,11 +651,15 @@ export class Agent {
 
   private say(from: ChatMessage['from'], text: string): void {
     this.writeDown()
+    this.lastAt = Date.now()
     // Pusty dymek po przerwanej odpowiedzi nie jest potrzebny.
     const messages = this.state.messages.filter((m) => m.text !== '')
     this.update({ messages: [...messages, { id: nextId++, from, text }] })
     // Odpowiedź agenta jeszcze rośnie, reszta jest od razu cała.
-    if (from !== 'agent') this.writeDown()
+    if (from !== 'agent') {
+      this.writeDown()
+      this.remember()
+    }
   }
 
   private append(text: string): void {

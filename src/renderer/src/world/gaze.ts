@@ -1,3 +1,4 @@
+import { tint } from './palette'
 import type { Area } from '../../../shared/types'
 import { noise } from './pixel'
 
@@ -21,7 +22,7 @@ export class Gaze {
     const tile = document.createElement('canvas')
     tile.width = tile.height = 2
     const c = tile.getContext('2d')!
-    c.fillStyle = color
+    c.fillStyle = tint(color)
     for (const [x, y] of dots) c.fillRect(x, y, 1, 1)
     return this.ctx.createPattern(tile, 'repeat')!
   }
@@ -38,7 +39,7 @@ export class Gaze {
   }
 
   private box(color: string | CanvasPattern, x: number, y: number, w: number, h: number): void {
-    this.ctx.fillStyle = color
+    this.ctx.fillStyle = typeof color === 'string' ? tint(color) : color
     this.ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h))
   }
 
@@ -75,7 +76,7 @@ export class Gaze {
       const r = 20 + p ** 1.6 * w * 0.72
       const steps = Math.round(r * 5)
       for (const [color, size] of [['#3a2117', 8], ['#ffcb47', 6], ['#fffaea', 2]] as const) {
-        this.ctx.fillStyle = color
+        this.ctx.fillStyle = typeof color === 'string' ? tint(color) : color
         for (let i = 0; i < steps; i++) {
           const a = (i / steps) * Math.PI * 2
           this.ctx.fillRect(Math.round(w / 2 + Math.cos(a) * r - size / 2), Math.round(h / 2 + Math.sin(a) * r * 0.5 - size / 2), size, size)

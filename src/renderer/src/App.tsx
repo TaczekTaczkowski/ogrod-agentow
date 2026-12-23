@@ -14,6 +14,7 @@ import { AutoAllow } from './AutoAllow'
 import { SidePanel } from './Resize'
 import { DetachButton, LoginNeeded, TalkAway, talkSpeaker } from './Talk'
 import { Visitor } from './Visitor'
+import { useSkin } from './world/skin'
 import { Storm } from './world/storm'
 
 type Pear = AgentCard & { id: AgentId }
@@ -65,11 +66,12 @@ function Screens({ state }: { state: AppState }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [gardens, active, travel])
 
+  const skin = useSkin()
   // Obrazki do powiadomień Windows rysuje ekran, bo tylko on ma płótno.
   useEffect(() => {
     const keys = [[GOD_ID, 0], [OFFICE_ID, 0], [TREE_ID, 0], [TREE_ID, 1], [TREE_ID, 2]] as const
     void window.garden.setIcons(Object.fromEntries(keys.map(([who, theme]) => [iconKey(who, theme), portraitOf(who, theme).toDataURL()])))
-  }, [])
+  }, [skin])
 
   const openNotice = useCallback((notice: OpenTarget | Notice) => {
     if ('who' in notice && notice.who === OFFICE_ID) return void window.garden.openOffice()

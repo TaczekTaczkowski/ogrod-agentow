@@ -4,6 +4,9 @@ import { emote } from './jobs'
 import { half } from './pear'
 import { blit, box, disc, FINE, fit, GRID, INK, layer, line, noise, outlined, pen, PX, RES, SCALE, tint, type Ctx } from './pixel'
 import { ctxAlpha, Scene } from './space'
+import { GOD_IMAGES, treeFile } from '../../../shared/packs'
+import { gleam, own, sleek, stamp } from './prop'
+import { density, remember, sizeOf, skin } from './skin'
 
 /** Rzeźba ma 700 na 770 jednostek, środek postaci to x = 0. */
 const WIDE = 700
@@ -24,7 +27,14 @@ interface Statue {
   hands: Fired[]
   halo: HTMLCanvasElement
   aura: HTMLCanvasElement
+  /** Tylko z paczki: gałki leżą pod głową i widać je przez otwory. */
+  eyes?: Fired
+  blink?: Fired
+  shout?: Fired
 }
+
+/** Czy paczka ma całego Gruszko BOGA. Z pojedynczych części nie da się go złożyć. */
+const posed = (): boolean => GOD_IMAGES.every((path) => own(path))
 
 function sculptBody(s: number): Fired {
   const c = new Clay(-330, 225, 660, TALL - 225, s)
@@ -187,18 +197,55 @@ function forgeAura(parts: Fired[], s: number): HTMLCanvasElement {
     const ring = layer(base.canvas.width, base.canvas.height, 1)
     for (let i = 0; i < 24; i++) ring.drawImage(base.canvas, Math.round(Math.cos((i * Math.PI) / 12) * r), Math.round(Math.sin((i * Math.PI) / 12) * r))
     ring.globalCompositeOperation = 'source-in'
-    ring.fillStyle = color
+    ring.fillStyle = tint(color)
     ring.fillRect(0, 0, base.canvas.width, base.canvas.height)
     out.drawImage(ring.canvas, 0, 0)
   }
   return out.canvas
 }
 
-const statues = new Map<number, Statue>()
+/** Miękka łuna wokół postaci z paczki, w tym samym rozmiarze co twardy obrys. */
+function glowAround(parts: Fired[], s: number): HTMLCanvasElement {
+  const canvas = Object.assign(document.createElement('canvas'), { width: Math.ceil((WIDE + 200) * s), height: Math.ceil((TALL + 60) * s) })
+  const c = canvas.getContext('2d')!
+  for (const [blur, color] of [[34, '#8a3a12'], [14, '#d08a30'], [5, '#ffd890']] as const) {
+    c.shadowColor = color
+    c.shadowBlur = blur * s
+    for (const part of parts) c.drawImage(part.image, Math.round((part.x + (WIDE + 200) / 2) * s), Math.round((part.y + 30) * s))
+  }
+  return canvas
+}
+
+const statues = remember<number, Statue>()
 
 function statue(s: number): Statue {
   let made = statues.get(s)
   if (made) return made
+  if (posed()) {
+    // Części z paczki leżą dokładnie tam, gdzie rzeźbione. Zmniejszamy je raz, żeby każda klatka była szybka.
+    const cut = (name: string, x: number, y: number): Fired => {
+      const source = own(`bog/${name}.png`)!
+      const { w, h } = sizeOf(source)!
+      const image = Object.assign(document.createElement('canvas'), { width: Math.ceil(w * s), height: Math.ceil(h * s) })
+      const c = image.getContext('2d')!
+      c.imageSmoothingQuality = 'high'
+      c.drawImage(source, 0, 0, w * s, h * s)
+      return { image, x, y }
+    }
+    const [cape, body, head, beard] = [cut('peleryna', -320, 255), cut('cialo', -330, 225), cut('glowa', -140, 14), cut('broda', -70, 185)]
+    made = {
+      s, cape, body, head, beard,
+      hands: [cut('dlon-lewa', -225, 470), cut('dlon-prawa', 35, 470)],
+      halo: cut('aureola', 0, 0).image,
+      aura: glowAround([cape, body, head], s),
+      eyes: cut('oczy', -140, 14),
+      blink: own('bog/glowa-mrugniecie.png') && cut('glowa-mrugniecie', -140, 14),
+      shout: own('bog/glowa-krzyk.png') && cut('glowa-krzyk', -140, 14)
+    }
+    if (statues.size > 2) statues.clear()
+    statues.set(s, made)
+    return made
+  }
   const [cape, body, head, beard] = [sculptCape(s), sculptBody(s), sculptHead(s), sculptBeard(s)]
   const hands = [sculptHand(-1, s), sculptHand(1, s)]
   made = { s, cape, body, head, beard, hands, halo: forgeHalo(s), aura: forgeAura([cape, body, head], s) }
@@ -210,6 +257,13 @@ function statue(s: number): Statue {
 
 /** Pędzel w jednostkach rzeźby, ale zawsze równo do pikseli ekranu. */
 function dot(ctx: Ctx, s: number, color: string, x: number, y: number, rx: number, ry = rx): void {
+  if (sleek(ctx)) {
+    ctx.fillStyle = tint(color)
+    ctx.beginPath()
+    ctx.ellipse(x * s, y * s, Math.max(0.6, rx * s), Math.max(0.6, ry * s), 0, 0, 7)
+    ctx.fill()
+    return
+  }
   // Bez półcieni: iskra świeci albo gaśnie
   if (ctx.globalAlpha < 0.45) return
   ctx.globalAlpha = 1
@@ -247,9 +301,9 @@ function eyes(ctx: Ctx, s: number, { open, glow, talk, x, y }: Face): void {
       dot(ctx, s, '#ffffff', ex + 4, ey + 6, 1.8)
     }
     const lid = Math.round((12 - Math.min(1.1, open) * 6) * s)
-    ctx.fillStyle = '#ffcb47'
+    ctx.fillStyle = tint('#ffcb47')
     ctx.fillRect(Math.round((ex - 14) * s), Math.round((ey - 15) * s), Math.round(28 * s), lid)
-    ctx.fillStyle = INK
+    ctx.fillStyle = tint(INK)
     ctx.fillRect(Math.round((ex - 13) * s), Math.round((ey - 15) * s) + lid, Math.round(26 * s), Math.max(1, Math.round(2.6 * s)))
   }
   // Uśmieszek, wyżej z jednej strony
@@ -266,6 +320,7 @@ const TREE_FOOT = 51
 /** Wyspa pod drzewem ogrodu. */
 function island(c: Ctx, theme: number): void {
   const [dark, light] = EARTH[theme]
+  if (stamp(c, 'rekwizyty/wyspa.png', 0, 0)) return
   const mid = TREE_W / 2
   for (let dy = 0; dy < 13; dy += PX) {
     const w = 23 * Math.sqrt(1 - dy / 13)
@@ -278,24 +333,32 @@ function island(c: Ctx, theme: number): void {
   disc(c, light, mid, TREE_FOOT + 1.4, 24, 2.8)
 }
 
-const islands = new Map<number, HTMLCanvasElement>()
-function islandImage(theme: number): HTMLCanvasElement {
+const islands = remember<number, HTMLCanvasElement>()
+function islandImage(theme: number, dense: number): HTMLCanvasElement {
   let image = islands.get(theme)
   if (!image) {
-    const c = layer(TREE_W, TREE_H)
+    const c = layer(TREE_W, TREE_H, RES, dense)
     island(c, theme)
     islands.set(theme, (image = c.canvas))
   }
   return image
 }
 
-const minis = new Map<string, HTMLCanvasElement>()
+const minis = remember<string, HTMLCanvasElement>()
 
 /** Drzewko innego ogrodu na orbicie: ten sam rysunek, od razu narysowany w mniejszym rozmiarze. */
-function mini(theme: number, near: boolean): HTMLCanvasElement {
+function mini(theme: number, near: boolean, dense: number): HTMLCanvasElement {
   const res = near ? 1.3 : 1.1
   let image = minis.get(theme + '|' + res)
   if (image) return image
+  if (dense > 1) {
+    const c = layer(MINI_W, MINI_H + 16, res, dense)
+    const k = (MINI_W + 2) / TREE_W
+    stamp(c, 'rekwizyty/wyspa.png', MINI_W / 2, MINI_H - 2, { px: TREE_W / 2, py: TREE_FOOT + 1, kx: k })
+    blit(c, miniAsh(theme, res), 0, 0)
+    minis.set(theme + '|' + res, (image = c.canvas))
+    return image
+  }
   const c = layer(MINI_W, MINI_H + 8, res)
   const [dark, light] = EARTH[theme]
   for (let dy = 0; dy < 8; dy += 1 / res) box(c, '#7d4c2e', MINI_W / 2 - 14 * Math.sqrt(1 - dy / 8), MINI_H - 2 + dy, 28 * Math.sqrt(1 - dy / 8), 1 / res)
@@ -340,7 +403,7 @@ export class HeavenScene extends Scene {
   private busy = false
   private talking = false
   private asking = false
-  private readonly tree = layer(TREE_W, TREE_H)
+  private tree = layer(TREE_W, TREE_H)
   private t = 0
   private lean = 0
   private push = 0
@@ -356,8 +419,15 @@ export class HeavenScene extends Scene {
 
   override resize(width: number, height: number): void {
     this.size = { width, height }
-    fit(this.front, width, height)
+    // Rzeźba z kodu ma piksele gry, a obrazki z paczki pełną ostrość ekranu.
+    const dense = posed() ? density() : 1
+    fit(this.front, width, height, dense)
+    if (this.tree.dense !== dense) this.tree = layer(TREE_W, TREE_H, RES, dense)
     super.resize(width, height)
+  }
+
+  protected override backdrop(): string {
+    return 'bog/niebo.jpg'
   }
 
   update(list: HeavenWorld[], held: number, busy: boolean, talking: boolean, asking: boolean): void {
@@ -426,6 +496,28 @@ export class HeavenScene extends Scene {
     const { ctx } = this
     const { s, cx, top } = geometry(this.size.width, this.size.height)
     const [x, y, k] = [cx / SCALE, (top + 158 * s) / SCALE, s / SCALE]
+    if (own('bog/niebo.jpg')) {
+      // Smugi światła przebijają się przez chmury
+      ctx.save()
+      ctx.globalCompositeOperation = 'lighter'
+      const far = Math.hypot(this.w, this.h)
+      const fade = ctx.createRadialGradient(x, y, 0, x, y, far * 0.8)
+      for (const [at, alpha] of [[0, 0.1], [0.25, 0.05], [1, 0]]) fade.addColorStop(at, `rgba(255, 196, 120, ${alpha})`)
+      ctx.fillStyle = fade
+      for (let i = 0; i < 18; i++) {
+        const [at, half] = [(i / 18) * Math.PI * 2 + t * 0.02 + noise(i) * 0.3, 0.02 + noise(i + 9) * 0.07 + Math.sin(t * 0.5 + i) * 0.012]
+        // Kilka coraz węższych klinów daje miękki brzeg
+        for (const k of [1.7, 1.4, 1.1, 0.8, 0.5, 0.25]) {
+          ctx.beginPath()
+          ctx.moveTo(x, y)
+          ctx.lineTo(x + Math.cos(at - half * k) * far, y + Math.sin(at - half * k) * far)
+          ctx.lineTo(x + Math.cos(at + half * k) * far, y + Math.sin(at + half * k) * far)
+          ctx.fill()
+        }
+      }
+      ctx.restore()
+      return
+    }
     // Promienie wiersz po wierszu, żeby brzegi były schodkami, a nie rozmytą linią
     const rays = Array.from({ length: 16 }, (_, i) => (i / 16) * Math.PI * 2 + t * 0.03)
     for (let row = 0; row < this.h; row += PX) {
@@ -452,12 +544,14 @@ export class HeavenScene extends Scene {
     const ctx = this.front
     const view = geometry(this.size.width, this.size.height)
     const [width, height] = [ctx.canvas.width, ctx.canvas.height]
-    const s = view.s / GRID
-    const [cx, top] = [Math.round(view.cx / GRID), Math.round(view.top / GRID)]
-    const { cape, body, head, beard, hands, halo, aura } = statue(s)
+    const dense = ctx.dense ?? 1
+    const s = (view.s / GRID) * dense
+    const [cx, top] = [Math.round((view.cx / GRID) * dense), Math.round((view.top / GRID) * dense)]
+    const made = statue(s)
+    const { cape, body, beard, hands, halo, aura } = made
     const px = (v: number) => Math.round(v * s)
     ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.imageSmoothingEnabled = false
+    ctx.imageSmoothingEnabled = dense > 1
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
     const blessing = t - this.blessed
     const grace = blessing < 2.4 ? 1 - blessing / 2.4 : 0
@@ -468,9 +562,9 @@ export class HeavenScene extends Scene {
     ctx.translate(cx, top + px(float))
 
     // Aura: twardy obrys w paskach, które falują coraz mocniej ku górze
-    const ring = 6
+    const ring = 6 * dense
     for (let j = 0; j < aura.height; j += ring) {
-      const wave = Math.sin((j / s) * 0.045 + t * 4) * 3 * (1 - j / aura.height) * (this.busy || grace ? 2 : 1)
+      const wave = Math.sin((j / s) * 0.045 + t * 4) * 3 * dense * (1 - j / aura.height) * (this.busy || grace ? 2 : 1)
       ctx.drawImage(aura, 0, j, aura.width, ring, Math.round(-aura.width / 2 + wave), px(-30) + j, aura.width, ring)
     }
 
@@ -486,7 +580,7 @@ export class HeavenScene extends Scene {
 
     // Peleryna i szata falują od dołu, a pierś unosi się z oddechem
     const strips = (part: Fired, image: HTMLCanvasElement, sway: number, lift: number) => {
-      const tall = 4
+      const tall = 4 * dense
       for (let j = 0; j < image.height; j += tall) {
         const y = part.y + j / s
         const loose = Math.max(0, (y - 560) / 210)
@@ -507,16 +601,29 @@ export class HeavenScene extends Scene {
 
     // Głowa zwraca się za kursorem, broda i twarz trochę mocniej niż włosy
     const nod = { x: this.look.x * 5, y: this.look.y * 3 - breath * 3 }
+    const blink = t % 5.2 < 0.16 || (t % 11.7 > 0.4 && t % 11.7 < 0.52) ? 0.1 : 1
+    const glow = this.busy ? 0.85 + 0.15 * Math.sin(t * 5) : grace
+    const shut = made.blink && blink < 0.3 && !grace
+    const head = shut ? made.blink! : made.shout && ((this.talking && Math.sin(t * 13) > -0.1) || grace > 0.3) ? made.shout : made.head
+    if (made.eyes && !shut) {
+      // Gałki pod głową wodzą za kursorem. Ciemne tło zakrywa prześwit w oczodołach.
+      for (const m of [-1, 1]) dot(ctx, s, '#3a2117', m * 29 + nod.x, 176 + nod.y, 17, 12)
+      ctx.drawImage(made.eyes.image, px(made.eyes.x + nod.x + this.look.x * 5), px(made.eyes.y + nod.y + this.look.y * 3))
+    }
     ctx.drawImage(head.image, px(head.x + nod.x), px(head.y + nod.y))
-    for (let j = 0; j < beard.image.height; j += 3) {
+    const slice = 3 * dense
+    for (let j = 0; j < beard.image.height; j += slice) {
       const down = j / beard.image.height
       const dx = nod.x * (1 + 0.25 * (1 - down)) + Math.sin(t * 1.2 + down * 3.4) * 7 * down * down
-      ctx.drawImage(beard.image, 0, j, beard.image.width, 3, px(beard.x + dx), px(beard.y + nod.y) + j, beard.image.width, 3)
+      const deep = Math.min(slice, beard.image.height - j)
+      ctx.drawImage(beard.image, 0, j, beard.image.width, deep, px(beard.x + dx), px(beard.y + nod.y) + j, beard.image.width, deep)
     }
     ctx.save()
     ctx.translate(px(nod.x * 1.25), px(nod.y))
-    const blink = t % 5.2 < 0.16 || (t % 11.7 > 0.4 && t % 11.7 < 0.52) ? 0.1 : 1
-    eyes(ctx, s, { open: grace ? 1.1 : blink, glow: this.busy ? 0.85 + 0.15 * Math.sin(t * 5) : grace, talk: this.talking ? Math.abs(Math.sin(t * 8.5)) : grace * 0.5, x: this.look.x, y: this.look.y })
+    if (made.eyes) {
+      // Przy pracy i błogosławieństwie z oczu bije światło
+      if (glow && !shut) for (const m of [-1, 1]) for (const r of [16, 46]) gleam(ctx, '255, 190, 90', px(m * 29 + this.look.x * 4), px(176 + this.look.y * 2), r * s * glow)
+    } else eyes(ctx, s, { open: grace ? 1.1 : blink, glow, talk: this.talking ? Math.abs(Math.sin(t * 8.5)) : grace * 0.5, x: this.look.x, y: this.look.y })
     ctx.restore()
 
     this.planet(ctx, s, t, swap)
@@ -545,13 +652,22 @@ export class HeavenScene extends Scene {
       for (let ring = 0; ring < 3; ring++) {
         const r = (blessing - ring * 0.18) * 520
         if (r < 0) continue
-        ctx.fillStyle = ring % 2 ? '#ffffff' : '#ffe27a'
-        for (let a = 0; a < Math.PI * 2; a += 0.008) ctx.fillRect(px(Math.cos(a) * r), px(200 + Math.sin(a) * r), 2, 2)
+        ctx.fillStyle = tint(ring % 2 ? '#ffffff' : '#ffe27a')
+        if (dense > 1) {
+          ctx.strokeStyle = ctx.fillStyle
+          ctx.lineWidth = 2 * dense
+          ctxAlpha(ctx, grace * 0.6, () => {
+            ctx.beginPath()
+            ctx.arc(0, px(200), r * s, 0, 7)
+            ctx.stroke()
+          })
+        } else for (let a = 0; a < Math.PI * 2; a += 0.008) ctx.fillRect(px(Math.cos(a) * r), px(200 + Math.sin(a) * r), 2, 2)
       }
       for (let i = 0; i < 34; i++) {
         const x = (noise(i + this.blessed) - 0.5) * 900
         const y = -80 + (blessing - noise(i + 4) * 0.7) * 520
         ctxAlpha(ctx, Math.min(1, grace * 2), () => {
+          if (stamp(ctx, `rekwizyty/owoc-${(i % 4) + 1}.png`, px(x), px(y), { px: 5, py: 7, kx: 2.6 * s, turn: t * (1 + noise(i)) + i })) return
           dot(ctx, s, '#8a4a0e', x, y, 7, 8)
           dot(ctx, s, '#ffcf47', x, y + 1, 5.6, 6.4)
           dot(ctx, s, '#ffcf47', x, y - 6, 3.2, 4.5)
@@ -563,6 +679,15 @@ export class HeavenScene extends Scene {
     ctx.globalAlpha = 1
     // Chmury u stóp
     ctx.setTransform(1, 0, 0, 1, 0, 0)
+    const cloud = own('bog/chmury.png')
+    if (cloud) {
+      for (const [row, tall] of [[0, 150], [1, 105]]) {
+        const [high, wide] = [px(tall), (px(tall) * cloud.width) / cloud.height]
+        const from = ((t * (row ? 14 : 7) * dense + row * wide * 0.4) % wide) - wide
+        for (let x = from; x < width; x += wide) ctx.drawImage(cloud, x, height - high * 0.8, wide + 1, high)
+      }
+      return
+    }
     for (const [row, color] of [[0, '#56c2bd'], [1, '#d8f6ee'], [2, '#fffaea']] as const) {
       for (let i = 0; i < 9; i++) {
         const x = (((noise(i + row * 13) + t * 0.006 * (row + 1)) % 1.2) - 0.1) * width
@@ -580,10 +705,10 @@ export class HeavenScene extends Scene {
       const { tree } = this
       const mood = Math.abs(this.lean) > 2.5 ? 'laugh' : hot ? 'talk' : 'idle'
       tree.clearRect(0, 0, TREE_W, TREE_H)
-      blit(tree, islandImage(theme), 0, 0)
+      blit(tree, islandImage(theme, tree.dense ?? 1), 0, 0)
       blit(tree, miniAsh(theme), TREE_W / 2 - MINI_W / 2, TREE_FOOT - MINI_H + 3)
       // Mruga i śmieje się tak jak w ogrodzie
-      if (mood !== 'idle' || t % 4.3 < 0.15) for (const side of [-1, 1]) {
+      if (!skin()?.images[treeFile('maly.png')] && (mood !== 'idle' || t % 4.3 < 0.15)) for (const side of [-1, 1]) {
         const [ex, ey] = [TREE_W / 2 + side * MINI_EYES.side, TREE_FOOT - MINI_H + 3 + MINI_EYES.y]
         disc(tree, '#a56c40', ex, ey, 2, 1.6)
         line(tree, INK, ex - 1.6, ey + PX, ex - PX / 2, ey - PX * 2, PX)
@@ -594,13 +719,15 @@ export class HeavenScene extends Scene {
     const paint = (theme: number, x: number) => {
       const y = PLANET_Y + Math.sin(t * 1.3) * 4
       const picture = image(theme)
-      const foot = Math.round((TREE_FOOT + 3) * RES)
+      const dense = ctx.dense ?? 1
+      const step = 2 * dense
+      const foot = Math.round((TREE_FOOT + 3) * RES) * dense
       ctx.save()
       ctx.translate(px(x), px(y + 54))
       // Potrząśnięte drzewo kołysze się od korony, wyspa zostaje w dłoniach
-      for (let j = 0; j < picture.height; j += 2) {
+      for (let j = 0; j < picture.height; j += step) {
         const sway = Math.round(-this.lean * 0.018 * (j - foot))
-        ctx.drawImage(picture, 0, j, picture.width, 2, Math.round(-picture.width / 2) + (j < foot ? sway : 0), j - foot, picture.width, 2)
+        ctx.drawImage(picture, 0, j, picture.width, step, Math.round(-picture.width / 2) + (j < foot ? sway : 0), j - foot, picture.width, step)
       }
       ctx.restore()
     }
@@ -635,6 +762,25 @@ export class HeavenScene extends Scene {
     }
     const bolt = (ax: number, ay: number, bx: number, by: number, seed: number) => {
       let [x, y] = [ax, ay]
+      if (sleek(ctx)) {
+        // Jedna łamana: szeroka łuna, a w niej cienki, biały rdzeń
+        ctx.save()
+        ctx.globalCompositeOperation = 'lighter'
+        ctx.lineJoin = 'round'
+        ctx.beginPath()
+        ctx.moveTo(ax * s, ay * s)
+        for (let n = 1; n <= 14; n++) {
+          const shake = n < 14 ? 20 : 0
+          ctx.lineTo((ax + ((bx - ax) * n) / 14 + (noise(seed + n) - 0.5) * shake) * s, (ay + ((by - ay) * n) / 14 + (noise(seed + n + 40) - 0.5) * shake) * s)
+        }
+        for (const [wide, color] of [[13, 'rgba(70, 120, 220, 0.16)'], [6, 'rgba(110, 170, 255, 0.35)'], [1.6, '#eaf6ff']] as const) {
+          ctx.strokeStyle = color
+          ctx.lineWidth = wide * s
+          ctx.stroke()
+        }
+        ctx.restore()
+        return
+      }
       for (let n = 1; n <= 9; n++) {
         const at = n / 9
         const shake = n < 9 ? 20 : 0
@@ -651,8 +797,8 @@ export class HeavenScene extends Scene {
   private satellite(ctx: Ctx, s: number, place: { index: number; x: number; y: number; near: number }, t: number): void {
     const item = this.list[place.index]
     const over = this.over?.kind === 'world' && this.over.index === place.index
-    const image = mini(item.theme, place.near >= 0)
-    ctx.drawImage(image, Math.round(place.x * s - image.width / 2), Math.round(place.y * s - image.height / 2) - (over ? 4 : 0))
+    const image = mini(item.theme, place.near >= 0, ctx.dense ?? 1)
+    ctx.drawImage(image, Math.round(place.x * s - image.width / 2), Math.round(place.y * s - image.height / 2) - (over ? 4 * (ctx.dense ?? 1) : 0))
     if (item.asks) this.mark(ctx, s, place.x + 14, place.y - 36 - Math.abs(Math.sin(t * 4)) * 5, '!')
     else if (item.working) this.mark(ctx, s, place.x + 14, place.y - 36, '♪')
   }
@@ -660,7 +806,7 @@ export class HeavenScene extends Scene {
   private mark(ctx: Ctx, s: number, x: number, y: number, icon: string): void {
     ctx.save()
     ctx.translate(Math.round(x * s), Math.round(y * s))
-    ctx.scale(FINE, FINE)
+    ctx.scale(FINE * (ctx.dense ?? 1), FINE * (ctx.dense ?? 1))
     ctx.res = FINE
     emote(ctx, icon, 0, 0)
     ctx.res = 1

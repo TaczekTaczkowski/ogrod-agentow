@@ -32,13 +32,16 @@ async function githubAccount(env: NodeJS.ProcessEnv): Promise<Account> {
   return ok ? { connected: true, name: /account (\S+)/.exec(out)?.[1] ?? '', detail: '' } : { connected: false, name: '', detail: '' }
 }
 
-export async function readAccounts(env: NodeJS.ProcessEnv): Promise<Accounts> {
+/** Roblox i Vercel mają własne pliki: roblox.ts i vercel.ts. */
+type Terminal = Omit<Accounts, 'roblox' | 'vercel'>
+
+export async function readAccounts(env: NodeJS.ProcessEnv): Promise<Terminal> {
   const [claude, github] = await Promise.all([claudeAccount(env), githubAccount(env)])
   return { claude, github }
 }
 
 /** Komenda, którą zobaczy użytkownik w oknie terminala. */
-export async function loginCommand(id: keyof Accounts, env: NodeJS.ProcessEnv): Promise<string> {
+export async function loginCommand(id: keyof Terminal, env: NodeJS.ProcessEnv): Promise<string> {
   if (id === 'claude') return `"${CLAUDE}" auth login --claudeai`
   const login = 'auth login --hostname github.com --git-protocol https --web'
   const installed = (await run(ghPath(), ['--version'], env)).ok
@@ -46,8 +49,11 @@ export async function loginCommand(id: keyof Accounts, env: NodeJS.ProcessEnv): 
 }
 
 /** Otwiera oficjalne logowanie w osobnym oknie. Aplikacja nie widzi haseł ani tokenów. */
-export async function connectAccount(id: keyof Accounts, env: NodeJS.ProcessEnv): Promise<void> {
-  const command = await loginCommand(id, env)
+export async function connectAccount(id: keyof Terminal, env: NodeJS.ProcessEnv): Promise<void> {
+  openTerminal(await loginCommand(id, env), env)
+}
+
+export function openTerminal(command: string, env: NodeJS.ProcessEnv): void {
   const child = spawn('cmd.exe', ['/d', '/s', '/c', `"start "Logowanie" cmd.exe /d /s /c "${command} & pause""`], {
     env,
     windowsVerbatimArguments: true,

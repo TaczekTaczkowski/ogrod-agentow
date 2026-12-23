@@ -1,3 +1,4 @@
+import type { Pack, PackList, PackSource } from './packs'
 // Wspólny język procesu głównego i ekranu.
 
 export const AGENT_IDS = ['klapsa', 'lukasowka', 'faworytka', 'konferencja', 'pestka'] as const
@@ -147,7 +148,13 @@ export interface GardenInfo {
   asks: number
   /** Ogród wykonuje teraz rozkaz Gruszko BOGA. */
   mission: boolean
+  world: World
+  /** Adres strony na Vercelu po pierwszej publikacji. */
+  site: string | null
 }
+
+/** Zwykłe projekty i gry na Roblox rosną na osobnych planetach. */
+export type World = 'zwykly' | 'roblox'
 
 /** Powiadomienie. Obrazek zależy od tego, kto je wysyła: drzewo ogrodu albo Gruszko BÓG. */
 export interface Notice {
@@ -161,6 +168,19 @@ export interface Notice {
   theme: number
   /** Kogo pokazać po kliknięciu. */
   speaker: SpeakerId
+}
+
+/** Co i dokąd poleci na Vercela. Użytkownik widzi to przed zgodą. */
+export interface PublishPlan {
+  project: string
+  /** Taki projekt już jest na koncie, więc jego strona zostanie zastąpiona. */
+  exists: boolean
+  /** Ten folder był już publikowany. */
+  linked: boolean
+  account: string
+  files: number
+  /** Tajne pliki, które nie zostaną wysłane. */
+  secrets: string[]
 }
 
 export interface Commit {
@@ -320,7 +340,16 @@ export interface Added {
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
-export type AccountId = 'claude' | 'github' | 'google'
+export type AccountId = 'claude' | 'github' | 'google' | 'roblox' | 'vercel'
+
+/** Adres powrotu po logowaniu. Musi być dokładnie taki sam na stronie Roblox. */
+export const ROBLOX_REDIRECT = 'http://localhost:43117/roblox'
+
+/** ready: Studio podłączone, closed: nie widać otwartego projektu, refused: łącznik odrzuca połączenie (401), missing: brak Studia. */
+export interface StudioStatus {
+  state: 'ready' | 'closed' | 'refused' | 'missing'
+  places: string[]
+}
 
 export interface Account {
   connected: boolean
@@ -356,6 +385,17 @@ export interface Area {
 export const LOOK = 'Spójrz na ekran: '
 
 export interface GardenApi {
+  /** Włączona paczka grafik. Null: domyślny wygląd. */
+  currentPack(): Promise<Pack | null>
+  onPack(listener: (pack: Pack | null) => void): () => void
+  listPacks(): Promise<PackList>
+  usePack(id: string | null): Promise<Result<PackList>>
+  /** Pozwala wskazać folder paczki, kopiuje ją i od razu włącza. */
+  importPack(): Promise<Result<PackList>>
+  /** Zapisuje domyślne grafiki jako nową paczkę i pokazuje jej folder. */
+  exportPack(source: PackSource): Promise<Result<PackList>>
+  removePack(id: string): Promise<Result<PackList>>
+  openPacks(): Promise<void>
   /** Robi zdjęcie ekranu i otwiera na nim okienko z poleceniem. */
   openLook(): Promise<void>
   lookImage(): Promise<Uint8Array>
@@ -390,12 +430,20 @@ export interface GardenApi {
   accounts(): Promise<Accounts>
   /** Otwiera oficjalne logowanie w osobnym oknie. */
   connect(id: AccountId): Promise<void>
+  /** Numer aplikacji, którą użytkownik założył na stronie Roblox. To nie jest sekret. */
+  robloxClient(): Promise<string>
+  /** Otwiera logowanie Roblox w przeglądarce i czeka na powrót. */
+  robloxLogin(clientId: string): Promise<Result<null>>
+  robloxLogout(): Promise<void>
+  /** Strona, na której zakłada się aplikację Roblox. */
+  robloxPage(): Promise<void>
+  studioStatus(): Promise<StudioStatus>
   getState(): Promise<AppState>
   onState(listener: (state: AppState) => void): () => void
   /** Zakłada projekt o tej nazwie w folderze z projektami. */
-  createGarden(name: string): Promise<Result<null>>
+  createGarden(name: string, world: World): Promise<Result<null>>
   /** Pozwala wskazać dowolny folder. */
-  addGarden(): Promise<boolean>
+  addGarden(world: World): Promise<Result<boolean>>
   selectGarden(path: string): Promise<void>
   removeGarden(path: string): Promise<void>
   send(who: ActorId, text: string): Promise<void>
@@ -408,6 +456,10 @@ export interface GardenApi {
   commit(path: string, message: string): Promise<Result<string>>
   push(path: string): Promise<Result<string>>
   openRepo(path: string): Promise<void>
+  /** Sprawdza publikację na Vercelu, niczego nie wysyła. */
+  planPublish(path: string): Promise<Result<PublishPlan>>
+  publish(path: string, seen: PublishPlan): Promise<Result<string>>
+  openSite(path: string): Promise<void>
   /** Obrazki do powiadomień Windows, narysowane przez ekran. */
   setHelper(on: boolean): Promise<void>
   /** Bożek: czy okno ma łapać kliknięcia. */

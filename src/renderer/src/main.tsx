@@ -7,6 +7,15 @@ import { LookWindow } from './Look'
 import { OfficeWindow } from './Office'
 import { Pal } from './Pal'
 import { TalkWindow } from './Talk'
+import { wear } from './world/skin'
+
+window.garden.onPack((pack) => void wear(pack))
+try {
+  // Paczka jest gotowa przed pierwszym rysunkiem, więc nic nie miga.
+  await wear(await window.garden.currentPack())
+} catch (error) {
+  console.error('Paczka grafik:', error)
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

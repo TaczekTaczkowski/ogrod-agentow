@@ -2,11 +2,13 @@ import { AGENT_IDS, type AgentId, type AgentState, type SpeakerId } from '../../
 import { drawAsh, type AshMood } from './ash'
 import { Backdrop } from './backdrop'
 import { drawCart } from './cart'
+import { gleam, prop, sleek } from './prop'
 import { emote, RESTS, WORK, type Emit, type Particle } from './jobs'
 import { drawPear, type Pose } from './pear'
+import { density, onSkin, skin } from './skin'
 import { SILLY, SILLY_KINDS, type Silly, type Trick } from './silly'
 import { drawSquirrel, squirrelAt } from './squirrel'
-import { box, disc, FINE, fit, layer, pen, PX, RES, SCALE, snap, tint, turned, type Ctx } from './pixel'
+import { box, disc, FINE, fit, layer, pen, PX, RES, SCALE, snap, softShadow, tint, turned, type Ctx } from './pixel'
 
 const FPS = 24
 const SPRITE_W = 68
@@ -77,7 +79,10 @@ export class World {
   private garden: string | null = null
   private theme = 0
   private backdrop: Backdrop | null = null
-  private readonly stage = layer(REACH.width, REACH.height, FINE)
+  private stage = layer(REACH.width, REACH.height, FINE)
+  private size = { width: 0, height: 0 }
+  /** Ile pikseli płótna ma piksel gry. */
+  private dense = 1
   private particles: Particle[] = []
   private flights: Array<{ id: AgentId; since: number }> = []
   private pointer = { x: -999, y: -999 }
@@ -87,6 +92,9 @@ export class World {
   private frame = 0
   private last = 0
   private stopped = false
+  private readonly unlisten = onSkin(() => {
+    this.resize(this.size.width, this.size.height)
+  })
 
   constructor(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     this.overlay = overlay
@@ -111,13 +119,19 @@ export class World {
 
   destroy(): void {
     this.stopped = true
+    this.unlisten()
     cancelAnimationFrame(this.frame)
   }
 
   resize(width: number, height: number): void {
-    fit(this.ctx, width, height)
-    fit(this.top, width, height)
-    this.top.setTransform(1, 0, 0, 1, 0, 0)
+    this.size = { width, height }
+    if (!width || !height) return
+    const dense = density()
+    if (dense !== this.dense) this.stage = layer(REACH.width, REACH.height, FINE, dense)
+    this.dense = dense
+    fit(this.ctx, width, height, dense)
+    fit(this.top, width, height, dense)
+    this.top.setTransform(dense, 0, 0, dense, 0, 0)
     this.backdrop = null
     this.redraw()
   }
@@ -185,7 +199,8 @@ export class World {
   }
 
   private spot(id: SpeakerId): Spot {
-    return layout((this.canvas.width / RES) * SCALE, (this.canvas.height / RES) * SCALE)[id]
+    const units = RES * this.dense
+    return layout((this.canvas.width / units) * SCALE, (this.canvas.height / units) * SCALE)[id]
   }
 
   private redraw(): void {
@@ -287,8 +302,10 @@ export class World {
   private draw(t: number, _delta: number): void {
     const { ctx, canvas } = this
     if (!canvas.width || !canvas.height) return
-    this.backdrop ??= new Backdrop(canvas.width / RES, canvas.height / RES, this.theme)
-    this.backdrop.drawBehind(ctx, t)
+    this.backdrop ??= new Backdrop(canvas.width / RES / this.dense, canvas.height / RES / this.dense, this.theme)
+    // Własne tło leży pod płótnem, więc zostawiamy przezroczyste miejsce.
+    if (skin()?.background) ctx.clearRect(0, 0, canvas.width, canvas.height)
+    else this.backdrop.drawBehind(ctx, t)
 
     const tree = this.spot('jesion')
     const status = this.latest?.jesion.status
@@ -321,6 +338,13 @@ export class World {
     this.drawFlights(t)
     for (const p of this.particles) {
       top.fillStyle = tint(p.color)
+      if (this.dense > 1) {
+        const r = Math.max(1, p.size) * 0.4 * RES * Math.min(1, 0.35 + p.life)
+        top.beginPath()
+        top.arc(p.x * RES, p.y * RES, r, 0, 7)
+        top.fill()
+        continue
+      }
       top.fillRect(Math.round(p.x * RES), Math.round(p.y * RES), Math.max(2, Math.round(p.size * 2)), Math.max(2, Math.round(p.size * 2)))
     }
     this.backdrop.drawInFront(ctx, t)
@@ -339,6 +363,7 @@ export class World {
         return false
       }
       const [x, y] = [tree.x + (goal.x + 21 - tree.x) * at, tree.y - 40 + (goal.y + 10 - tree.y + 40) * at - Math.sin(at * Math.PI) * 26]
+      if (this.dense > 1) gleam(this.top, '255, 190, 90', x, y, 9)
       disc(this.top, '#c9761d', x, y, 3 + PX)
       disc(this.top, '#ffcb47', x, y, 3)
       disc(this.top, '#fffaea', x - 0.8, y - 0.8, 1.2)
@@ -349,6 +374,7 @@ export class World {
   }
 
   private shadow(ctx: Ctx, x: number, y: number, r: number): void {
+    if (this.dense > 1) return softShadow(ctx, x, y - 0.5, r * 1.35, 4)
     ctx.globalAlpha = 0.5
     disc(ctx, this.theme === 2 ? '#1f4a33' : '#2f6b38', x, y - 1, r, 3)
     ctx.globalAlpha = 1
@@ -367,7 +393,9 @@ export class World {
     top.drawImage(
       stage.canvas,
       Math.round((ax + dx) * RES) - Math.round((ax - left) * FINE),
-      Math.round((ay + dy) * RES) - Math.round((ay - up) * FINE)
+      Math.round((ay + dy) * RES) - Math.round((ay - up) * FINE),
+      REACH.width * FINE,
+      REACH.height * FINE
     )
   }
 
@@ -406,6 +434,7 @@ export class World {
     if ((t + home.x * 0.37) % 3.7 < 0.14) pose.eyes = 'closed'
     if (Math.sin(t * 2 + home.x) > 0.6) pose.bob = 1
     const [px, py] = [this.pointer.x - (home.x + 22), this.pointer.y - (home.y + 20)]
+    if (this.pointer.x > -900) pose.gaze = [Math.max(-1, Math.min(1, px / 60)), Math.max(-1, Math.min(1, py / 60))]
     if (Math.hypot(px, py) < 70) pose.look = Math.abs(px) < 8 ? 0 : Math.sign(px)
 
     // Odsuwa się od taczki i robi swoje: maluje, muruje, tropi, pisze albo podlewa.
@@ -472,8 +501,11 @@ export class World {
         pose.mouth = 'sad'
         over = () => {
           // Własna chmurka deszczowa
-          disc(ctx, '#a89a88', x + 18, home.y - 2, 7, 4)
-          disc(ctx, '#d9cdbb', x + 26, home.y - 3, 8, 5)
+          if (sleek(ctx)) for (const [dx, dy, r] of [[14, 0, 7], [20, -3, 9], [27, -2, 9], [32, 1, 6]]) gleam(ctx, '58, 62, 68', x + dx, home.y - 3 + dy + Math.sin(t + dx) * 0.6, r, r * 0.7, 'source-over')
+          else {
+            disc(ctx, '#a89a88', x + 18, home.y - 2, 7, 4)
+            disc(ctx, '#d9cdbb', x + 26, home.y - 3, 8, 5)
+          }
           for (let i = 0; i < 6; i++) box(ctx, '#8fd0ff', x + 13 + i * 3, home.y + 3 + ((t * 26 + i * 7) % 14), 1, 2)
         }
         break
@@ -490,7 +522,7 @@ export class World {
             ctx.clip()
             drawPear(ctx, id, home.x + snap(Math.sin(t * 26) * (1 - grown)), home.y + snap((1 - grown) * 38), { eyes: grown < 1 ? 'closed' : 'wide' })
             ctx.restore()
-            disc(ctx, '#6b432b', home.x + 21, foot - 1, 14, 3)
+            if (!prop(ctx, 'ziemia', home.x + 21, foot - 1, { px: 12, py: 5, kx: 1.25, ky: 0.8 })) disc(ctx, '#6b432b', home.x + 21, foot - 1, 14, 3)
           }
         }
       }

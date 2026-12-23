@@ -4,6 +4,7 @@ import { JESION, type AgentCard } from './data'
 import { BrainBadge } from './Icon'
 import { layout, World } from './world/world'
 import { grid, SCALE } from './world/pixel'
+import { skin, useSkin } from './world/skin'
 
 const STATUS = { idle: 'Odpoczywa', queued: 'Czeka w kolejce', waiting: 'Czeka na zgodę' }
 const pick = (list: string[]) => list[Math.floor(Math.random() * list.length)]
@@ -43,6 +44,21 @@ function Tag({ name, agent, working }: { name: string; agent: AgentState; workin
       <BrainBadge agent={agent} />
     </span>
   )
+}
+
+/** Tło z paczki grafik, w pełnej ostrości pod pikselową sceną. */
+function Background() {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const epoch = useSkin()
+  const image = skin()?.background
+  useEffect(() => {
+    const canvas = ref.current
+    if (!canvas || !image) return
+    canvas.width = image.width
+    canvas.height = image.height
+    canvas.getContext('2d')!.drawImage(image, 0, 0)
+  }, [epoch, image])
+  return image ? <canvas ref={ref} className="background" aria-hidden="true" /> : null
 }
 
 /** Żywa scena: płótno z postaciami, a nad nim klikalne pola i dymki. */
@@ -139,6 +155,7 @@ export function Garden({ state, agents, selected, theme, command, gift, onSelect
 
   return (
     <>
+      <Background />
       <canvas ref={canvasRef} className="scene" aria-hidden="true" />
       <div className="agents">
         <button

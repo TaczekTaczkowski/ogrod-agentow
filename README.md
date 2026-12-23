@@ -84,7 +84,10 @@ Rozwiń menu u góry ekranu i wybierz **Konta**.
 3. **Google** (dla bożka): kliknij „Połącz”. Otworzy się strona Claude z listą usług. Zaloguj się tam na to samo konto Claude,
    przy **Gmail**, **Google Drive** i **Google Calendar** kliknij **Connect**, zaloguj się w Google i wróć do aplikacji.
 
-Zielona kropka oznacza połączone konto. Logowanie obsługują oficjalne programy Claude i GitHuba.
+4. **Vercel** (do publikowania stron, opcjonalnie): kliknij „Połącz”. Za pierwszym razem pobierze się program Vercela, około 140 MB. Dokończ logowanie w przeglądarce.
+5. **Roblox** (opcjonalnie): kliknij „Połącz” i zrób kroki z ekranu. Potrzebny jest własny Client ID ze strony Roblox. Budować w Studiu można też bez tego.
+
+Zielona kropka oznacza połączone konto. Logowanie do Claude, GitHuba i Vercela obsługują ich oficjalne programy, a do Roblox przeglądarka.
 Aplikacja nie widzi Twoich haseł i nie zapisuje tokenów.
 
 ## Pierwsze kroki
@@ -112,6 +115,21 @@ W zakładce **Commity i GitHub** zobaczysz commity każdego ogrodu. Możesz tam 
 Nowe repozytoria są zawsze prywatne.
 
 Projekt zmieniasz strzałkami przy drzewie albo na klawiaturze. Kliknij drzewo w dłoniach, żeby wejść do ogrodu.
+
+## Publikowanie strony (wersja próbna)
+
+W zakładce **Commity i GitHub** kliknij **Opublikuj na Vercelu**. Zobaczysz konto, nazwę projektu, liczbę plików i to, czy obecna strona zostanie zastąpiona.
+Nic nie zostanie wysłane, dopóki nie klikniesz **Zezwól**. Opublikowana strona jest widoczna dla wszystkich w internecie.
+
+## Gry na Roblox (wersja próbna)
+
+Na ekranie „Wybierz ogród” kliknij **Planeta Roblox**, a potem **+ Nowa gra**. W folderze ogrodu leżą tylko notatki i kopie, a sama gra jest w Roblox Studio.
+
+1. Otwórz projekt w Roblox Studio i zapisz go raz ręcznie.
+2. W Asystencie wejdź w **... > Manage MCP Servers** i włącz **Enable Studio as MCP server**.
+3. Na planecie Roblox kliknij **Sprawdź**. Gdy Studio jest podłączone, napisz do Klapsy, bo na razie tylko ona się z nim łączy.
+
+Klapsa czyta grę bez pytania, a każda zmiana czeka na **Zezwól**. Ma zakaz publikowania gry i wydawania Robuxów.
 
 ## Bożek na pulpicie
 
@@ -148,7 +166,11 @@ Treść maili trafia do Claude, a zapis rozmowy zostaje na tym komputerze w fold
 ## Zapis rozmów
 
 Wszystkie rozmowy z agentami dopisują się do pliku `rozmowy.md`. Żeby go otworzyć, wklej w pasek adresu Eksploratora: `%APPDATA%\Ogród agentów\rozmowy.md`.
-Są tam też rozmowy z bożkiem, więc plik może zawierać treść maili. Leży tylko na tym komputerze. Aplikacja go nie wczytuje: po ponownym uruchomieniu czat jest pusty.
+Są tam też rozmowy z bożkiem, więc plik może zawierać treść maili. Leży tylko na tym komputerze.
+
+Jesion, gruszki i Gruszko BÓG pamiętają rozmowy po ponownym uruchomieniu, osobno w każdym ogrodzie. W czacie wraca ostatnie 100 wiadomości.
+Gdy zamkniesz aplikację w trakcie pracy, zobaczysz, co zostało przerwane. Nic nie rusza samo, żeby nie zużywać limitu: napisz „dokończ”.
+Pamięć leży w `%APPDATA%\Ogród agentów\pamiec`. Bożek po ponownym uruchomieniu zaczyna od nowa, bo w jego rozmowach bywa treść maili.
 
 ## Koszty
 
@@ -191,8 +213,22 @@ Dołączone skille pochodzą z publicznych repozytoriów, a ich licencje są w `
 ## Wygląd: jedna siatka i jedna paleta
 
 - Piksel gry ma wszędzie ten sam rozmiar: 1,6 piksela CSS, czyli 2x2 piksele ekranu przy skali 125%. Przy innej skali aplikacja sama lekko zmienia powiększenie.
-- Kolory są tylko z `src/renderer/src/world/palette.ts`. Pędzle z `world/pixel.ts` same dobierają najbliższy, a przezroczystość zamieniają w kratkę 2x2.
+- Kolory są tylko z `src/shared/palette.ts`. Wyjątkiem są paczki grafik. Pędzle z `world/pixel.ts` same dobierają najbliższy, a przezroczystość zamieniają w kratkę 2x2. Przy paczce z większymi obrazkami te same pędzle rysują gładko.
 - Pismo ma tylko 20 albo 40 px. VT323 w `src/renderer/src/font` ma brzegi liter dosunięte do pikseli skryptem `wyrownaj.py`.
+
+## Paczki grafik
+
+Paczka zmienia wygląd aplikacji, podobnie jak texture pack w grze. To zwykły folder z obrazkami PNG i ustawieniami, bez żadnego kodu. Znajdziesz je w menu, w **Paczki grafik**.
+
+- **Zrób własną:** kliknij „Nowa z domyślnych”. Aplikacja zapisze obecne grafiki w nowym folderze i go otworzy. Przerób obrazki, włącz paczkę i po każdym zapisie wróć do okna aplikacji, a zmiany same się pokażą. Rozmiary i ustawienia opisuje `CZYTAJ.txt` w tym folderze.
+- **Podziel się:** wyślij cały folder paczki. Druga osoba klika „Wczytaj folder”.
+- **Zmień tylko część:** poza `pack.json` każdy plik można usunąć, wtedy zostaje domyślna grafika.
+
+Paczka może podmienić ciała, buty i portrety gruszek i bożka, taczki, tło ogrodu (`tlo.jpg` albo `tlo.png`) oraz całą paletę kolorów, której używają rysunki. Obrazki poza tłem mają stały rozmiar albo jego wielokrotność, najwięcej 8 razy. Większe aplikacja rysuje w pełnej ostrości ekranu, więc paczka może używać zdjęć i grafiki 3D. Ręce, twarz i koło taczki rysuje kod, a w `pack.json` można zmienić kolor rąk, przesunąć twarz albo wyłączyć twarz i koło.
+
+Paczka może też dodać obrazki, których nie ma w domyślnych: gałki oczne patrzące na kursor, zamknięte oczy, otwarte usta, ręce, koło taczki, całego Jesiona, wiewiórkę, Gruszko BOGA, planety i galaktykę, biuro bożka oraz narzędzia i rekwizyty z wygłupów. W folderze `gui` może mieć własne ramki dymków, okienek i przycisków, tło paneli, ikony, czcionki oraz kolory tekstu i okienek. Nazwy i rozmiary są w `CZYTAJ.txt`. Czego paczka nie ma, to rysuje kod.
+
+Paczki leżą w `%APPDATA%\Ogród agentów\paczki`. Format: `src/shared/packs.ts`, sprawdzanie plików: `src/main/packs.ts`, zakładanie: `src/renderer/src/world/skin.ts`, okienka i teksty: `src/renderer/src/world/dress.ts`.
 
 ## Przenoszenie bożka i większe rozmowy
 
@@ -206,7 +242,7 @@ W biurze bożka jest 13 sekretów. Klikaj w przedmioty, a za każdy znaleziony z
 
 ## Automatyczne zezwalanie
 
-Przełącznik „Auto-zgoda” u góry ekranu sprawia, że gruszki, Jesion i Gruszko BÓG nie pytają o zgodę na komendy, zmiany plików, rozkazy i commity. Każda taka akcja zostawia wpis w rozmowie. Domyślnie jest wyłączony, a ustawienie zostaje po ponownym uruchomieniu. Zawsze pytamy o pocztę, pliki i kalendarz Google, o wysyłanie na GitHuba oraz o decyzje z gotowymi odpowiedziami.
+Przełącznik „Auto-zgoda” u góry ekranu sprawia, że gruszki, Jesion i Gruszko BÓG nie pytają o zgodę na komendy, zmiany plików, rozkazy i commity. Każda taka akcja zostawia wpis w rozmowie. Domyślnie jest wyłączony, a ustawienie zostaje po ponownym uruchomieniu. Zawsze pytamy o pocztę, pliki i kalendarz Google, o wysyłanie na GitHuba, o zmiany w Roblox Studio, o publikację przyciskiem na Vercelu oraz o decyzje z gotowymi odpowiedziami. Uwaga: gruszka z Auto-zgodą może sama uruchomić inną komendę, która wysyła coś do internetu, na przykład `vercel deploy`.
 
 ## Zgody w trybie Rozkaz
 

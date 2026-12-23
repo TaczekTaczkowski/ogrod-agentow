@@ -2,6 +2,7 @@ import { fruit } from './idol'
 import { emote, type Emit } from './jobs'
 import type { Pose } from './pear'
 import { box, disc, INK, noise, type Ctx } from './pixel'
+import { prop, within } from './prop'
 import { ctxAlpha } from './space'
 
 interface Stage {
@@ -47,7 +48,7 @@ export const SILLY = {
         front: () => {
           for (let i = 0; i < 3; i++) {
             const p = (t * 0.85 + i / 3) % 1
-            fruit(ctx, mid + (i % 2 ? 1 : -1) * (p * 2 - 1) * 15, foot - 16 - Math.sin(p * Math.PI) * 34, i)
+            fruit(ctx, mid + (i % 2 ? 1 : -1) * (p * 2 - 1) * 15, foot - 16 - Math.sin(p * Math.PI) * 34, i, (i % 2 ? 1 : -1) * p * Math.PI * 2)
           }
         }
       }
@@ -82,6 +83,7 @@ export const SILLY = {
         front: () => {
           const y = foot - 12
           if (size) {
+            if (prop(ctx, 'guma', mid, y, { kx: size / 9.6, px: 10, py: 10 })) return
             disc(ctx, '#c94c3a', mid, y, size + 0.7)
             disc(ctx, '#ff8f70', mid, y, size)
             disc(ctx, '#ffd9bf', mid - size * 0.3, y - size * 0.35, size * 0.35)
@@ -107,6 +109,10 @@ export const SILLY = {
         turn: Math.sin(t * 9) * 0.08,
         front: () => {
           const [x, y] = [mid + dx + Math.sin(t * 9) * 3, foot - 10 + Math.cos(t * 9)]
+          const tyl = () => void prop(ctx, 'obrecz-tyl', x, y, { px: 20, py: 6 })
+          within(ctx, x - 22, y - 10, 22 - 12.5, 20, tyl)
+          within(ctx, x + 12.5, y - 10, 22 - 12.5, 20, tyl)
+          if (prop(ctx, 'obrecz-przod', x, y, { px: 20, py: 6 })) return
           for (const [color, size] of [[INK, 2], ['#5ad1e6', 1]] as const) {
             for (let a = 0; a < Math.PI * 2; a += 0.05) {
               // Tył obręczy chowa się za brzuszkiem
@@ -165,6 +171,7 @@ export const SILLY = {
             })
           }
           const wing = 1.2 + Math.abs(Math.sin(t * (near < 1 || boom > 0 ? 18 : 3))) * 3
+          if (prop(ctx, 'motyl', x, y, { kx: 0.25 + wing * 0.18, ky: 0.95, px: 8, py: 6 })) return
           for (const side of [-1, 1]) {
             disc(ctx, INK, x + side * wing * 0.9, y - 1, wing + 0.6, 3)
             disc(ctx, '#ff9d5c', x + side * wing * 0.9, y - 1, wing, 2.4)
@@ -191,6 +198,7 @@ export const SILLY = {
               for (let i = 0; i < 4; i++) {
                 const a = t * 4 + i * 1.57
                 const [x, y] = [mid + sway * 9 + Math.cos(a) * 12, foot - 38 + Math.sin(a) * 3]
+                if (prop(ctx, 'znak-6', x, y, { kx: 0.5, px: 6, py: 6 })) continue
                 box(ctx, INK, x - 2, y - 1, 4, 2)
                 box(ctx, INK, x - 1, y - 2, 2, 4)
                 box(ctx, '#ffd257', x - 1.5, y - 0.5, 3, 1)
@@ -212,6 +220,7 @@ export const SILLY = {
             if (life <= 0 || life >= 1) continue
             const r = 1.5 + noise(i) * 3.5
             const [x, y] = [mid + 6 + life * (12 + noise(i + 3) * 20) + Math.sin(t * 2 + i) * 2, foot - 12 - life * (22 + noise(i + 6) * 18)]
+            if (prop(ctx, 'banka', x, y, { kx: r / 9.5, px: 10, py: 10 })) continue
             ctxAlpha(ctx, 0.45, () => disc(ctx, ['#bfe9ff', '#ffd3ec', '#d9ccff'][i % 3], x, y, r))
             for (let a = 0; a < 6.28; a += 0.25) box(ctx, '#ffffff', x + Math.cos(a) * r, y + Math.sin(a) * r, 0.5, 0.5)
             box(ctx, '#ffffff', x - r * 0.5, y - r * 0.5, 1, 1)

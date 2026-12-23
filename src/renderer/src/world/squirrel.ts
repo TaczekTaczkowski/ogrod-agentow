@@ -1,4 +1,6 @@
 import { blit, box, disc, layer, line, outlined, type Ctx, FINE } from './pixel'
+import { squirrelFile } from '../../../shared/packs'
+import { remember, skin } from './skin'
 
 const FUR = '#d9713a'
 const LIGHT = '#f2a263'
@@ -10,7 +12,7 @@ const H = 26
 const FOOT = 23
 
 type Frame = 'runA' | 'runB' | 'sitA' | 'sitB'
-const frames = new Map<Frame, HTMLCanvasElement>()
+const frames = remember<Frame, HTMLCanvasElement>()
 
 /** Puszysty ogon z kółek wzdłuż łuku. */
 function tail(c: Ctx, points: number[][]): void {
@@ -88,7 +90,7 @@ export function squirrelAt(t: number): { side: number; facing: number; frame: Fr
 /** x: środek, foot: ziemia. */
 export function drawSquirrel(ctx: Ctx, x: number, foot: number, facing: number, frame: Frame): void {
   let image = frames.get(frame)
-  if (!image) frames.set(frame, (image = build(frame)))
+  if (!image) frames.set(frame, (image = skin()?.images[squirrelFile(frame)] ?? build(frame)))
   ctx.save()
   ctx.translate(x, foot)
   if (facing < 0) ctx.scale(-1, 1)

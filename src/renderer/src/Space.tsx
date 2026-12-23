@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { AGENT_IDS, AGENT_NAMES, type AppState, type GardenInfo, type Offer, type Repo } from '../../shared/types'
+import { AGENT_IDS, AGENT_NAMES, type AppState, type GardenInfo, type Offer, type Repo, type StudioStatus, type World } from '../../shared/types'
 import { Icon } from './Icon'
-import { GalaxyScene, PlanetScene, planetSpots, repoSpots } from './world/space'
+import { GalaxyScene, neighborSpot, PlanetScene, planetSpots, repoSpots } from './world/space'
 
 /** Podłącza scenę do płótna i pilnuje rozmiaru okna. */
 export function useScene<T extends { resize(width: number, height: number): void; destroy(): void }>(create: (canvas: HTMLCanvasElement) => T): {
@@ -48,18 +48,31 @@ export function PlanetScreen({ state, extras, guest, onEnter }: { state: AppStat
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState('')
   const [error, setError] = useState('')
-  const pages = Math.ceil(Math.max(1, state.gardens.length) / PAGE)
-  const [page, setPage] = useState(() => Math.max(0, Math.floor(state.gardens.findIndex((garden) => garden.path === state.active) / PAGE)))
+  const [world, setWorld] = useState<World>(() => state.gardens.find((garden) => garden.path === state.active)?.world ?? 'zwykly')
+  const all = useMemo(() => state.gardens.filter((garden) => garden.world === world), [state.gardens, world])
+  const pages = Math.ceil(Math.max(1, all.length) / PAGE)
+  const [page, setPage] = useState(() => Math.max(0, Math.floor(all.findIndex((garden) => garden.path === state.active) / PAGE)))
+  const other: World = world === 'zwykly' ? 'roblox' : 'zwykly'
+  const next = neighborSpot(size.width, size.height)
   const first = Math.min(page, pages - 1) * PAGE
-  const gardens = useMemo(() => state.gardens.slice(first, first + PAGE), [state.gardens, first])
+  const gardens = useMemo(() => all.slice(first, first + PAGE), [all, first])
   const spots = planetSpots(size.width, size.height, gardens.length + 1)
 
   useEffect(() => {
     scene.current?.update(
       gardens.map(({ path, theme, working, asks }) => ({ theme, working, asks, active: path === state.active })),
-      hovered
+      hovered,
+      world
     )
-  }, [scene, gardens, state.active, hovered])
+  }, [scene, gardens, state.active, hovered, world])
+
+  function fly() {
+    setWorld(other)
+    setPage(0)
+    setHovered(-1)
+    setNaming(false)
+    setError('')
+  }
 
   async function enter(index: number) {
     if (index < gardens.length) {
@@ -70,7 +83,7 @@ export function PlanetScreen({ state, extras, guest, onEnter }: { state: AppStat
 
   async function create(event: FormEvent) {
     event.preventDefault()
-    const result = await window.garden.createGarden(name)
+    const result = await window.garden.createGarden(name, world)
     if (result.ok) onEnter()
     else setError(result.error)
   }
@@ -82,7 +95,8 @@ export function PlanetScreen({ state, extras, guest, onEnter }: { state: AppStat
       <header className="topbar">
         <div className="topbar-side">
           <h1>Wybierz ogród</h1>
-          <p className="space-hint">{state.root}</p>
+          <p className="space-hint">{world === 'roblox' ? 'Planeta Roblox' : state.root}</p>
+          {world === 'roblox' && <StudioCheck busy={all.some((garden) => garden.working > 0)} />}
         </div>
         <div className="topbar-actions topbar-right">
           {extras}
@@ -104,8 +118,8 @@ export function PlanetScreen({ state, extras, guest, onEnter }: { state: AppStat
                 onBlur={() => setHovered(-1)}
                 onClick={() => void enter(index)}
               >
-                <span>{garden ? garden.name : '+ Nowy ogród'}</span>
-                <small>{garden ? `${gardenStatus(garden)}${first + index < 9 ? ` · Ctrl+${first + index + 1}` : ''}` : 'Nowy projekt'}</small>
+                <span>{garden ? garden.name : world === 'roblox' ? '+ Nowa gra' : '+ Nowy ogród'}</span>
+                <small>{garden ? `${gardenStatus(garden)}${state.gardens.indexOf(garden) < 9 ? ` · Ctrl+${state.gardens.indexOf(garden) + 1}` : ''}` : world === 'roblox' ? 'Projekt Roblox' : 'Nowy projekt'}</small>
               </button>
               {garden && (
                 <button
@@ -122,26 +136,31 @@ export function PlanetScreen({ state, extras, guest, onEnter }: { state: AppStat
           </div>
         )
       })}
+      <button className="pb planet-name neighbor" style={{ left: next.x, top: next.y + next.r + 8 }} onClick={fly}>
+        <span>{other === 'roblox' ? 'Planeta Roblox' : 'Planeta projektów'}</span>
+        <small>Ogrody: {state.gardens.length - all.length}</small>
+      </button>
+      <div className="neighbor-globe" style={{ left: next.x, top: next.y, width: next.r * 2, height: next.r * 2 }} onClick={fly} />
       {pages > 1 && (
         <div className="pages">
           <button className="pb light" disabled={first === 0} onClick={() => setPage(first / PAGE - 1)}>
             Poprzednie
           </button>
-          <button className="pb light" disabled={first + PAGE >= state.gardens.length} onClick={() => setPage(first / PAGE + 1)}>
+          <button className="pb light" disabled={first + PAGE >= all.length} onClick={() => setPage(first / PAGE + 1)}>
             Następne
           </button>
         </div>
       )}
       {naming && (
         <form className="pb naming" onSubmit={(event) => void create(event)} onKeyDown={(event) => event.key === 'Escape' && (event.stopPropagation(), setNaming(false))}>
-          <h2>Nowy ogród</h2>
+          <h2>{world === 'roblox' ? 'Nowa gra' : 'Nowy ogród'}</h2>
           <input className="pb" autoFocus aria-label="Nazwa projektu" placeholder="Nazwa projektu" maxLength={60} value={name} onChange={(event) => setName(event.target.value)} />
-          <p className="hint">{error || `Powstanie folder w ${state.root}`}</p>
+          <p className="hint">{error || (world === 'roblox' ? `Powstanie folder na notatki i kopie w ${state.root}. Sama gra jest w Roblox Studio.` : `Powstanie folder w ${state.root}`)}</p>
           <div className="naming-actions">
             <button className="pb dark" type="submit" disabled={!name.trim()}>
               Zasadź
             </button>
-            <button className="pb light" type="button" onClick={() => void window.garden.addGarden().then((added) => added && onEnter())}>
+            <button className="pb light" type="button" onClick={() => void window.garden.addGarden(world).then((added) => (added.ok ? added.value && onEnter() : setError(added.error)))}>
               Inny folder
             </button>
             <button className="pb light" type="button" onClick={() => setNaming(false)}>
@@ -151,6 +170,38 @@ export function PlanetScreen({ state, extras, guest, onEnter }: { state: AppStat
         </form>
       )}
     </main>
+  )
+}
+
+const STUDIO_TEXT: Record<StudioStatus['state'], string> = {
+  ready: 'Roblox Studio podłączone',
+  closed: 'Nie widzę projektu w Roblox Studio. Otwórz go, w Asystencie wejdź w „... > Manage MCP Servers” i włącz „Enable Studio as MCP server”.',
+  refused: 'Roblox Studio jest otwarte, ale odrzuca połączenie. Zamknij Studio i tę aplikację, a potem otwórz je jeszcze raz.',
+  missing: 'Nie znalazłem Roblox Studio na tym komputerze.'
+}
+
+/** Czy Klapsa ma z czym pracować. Gdy ktoś już pracuje, nie wchodzimy mu w połączenie. */
+function StudioCheck({ busy }: { busy: boolean }) {
+  const [status, setStatus] = useState<StudioStatus | null>(null)
+  const [checking, setChecking] = useState(false)
+  const check = async () => {
+    setChecking(true)
+    setStatus(await window.garden.studioStatus().finally(() => setChecking(false)))
+  }
+  useEffect(() => {
+    if (!busy) void check()
+  }, [])
+  return (
+    <div className="pb studio">
+      <p role="status">
+        <i className="dot" data-status={status?.state === 'ready' ? 'working' : 'idle'} aria-hidden="true" />{' '}
+        {checking ? 'Sprawdzam Roblox Studio...' : status ? STUDIO_TEXT[status.state] : busy ? 'Ktoś teraz pracuje w grze.' : ''}
+        {!checking && status?.places.length ? `: ${status.places.join(', ')}` : ''}
+      </p>
+      <button className="pb light" disabled={checking || busy} onClick={() => void check()}>
+        Sprawdź
+      </button>
+    </div>
   )
 }
 

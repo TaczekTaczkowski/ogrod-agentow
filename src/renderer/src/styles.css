@@ -9,7 +9,7 @@ textarea:focus-visible { outline: 3.2px solid #1f6a78; outline-offset: 1.6px; }
 textarea::-webkit-resizer { background: #cc9558; }
 
 /* Jedna siatka: 1.6px to piksel gry, czyli 2x2 piksele ekranu przy skali 125%. Pismo tylko 20px albo 40px,
-   bo wtedy każda litera VT323 trafia równo w piksele. Kolory tylko z world/palette.ts. */
+   bo wtedy każda litera VT323 trafia równo w piksele. Kolory tylko z shared/palette.ts. */
 :root { --ink: #3a2117; --lit: #fffaea; --low: #e6c48a; }
 * { border-radius: 0; font-variant-ligatures: none; font-synthesis: none; }
 /* Ramka jak slot na przedmiot: obrys ze ściętym rogiem, światło u góry i cień u dołu */
@@ -62,6 +62,8 @@ button:disabled:active { transform: none; }
   top: 0;
   image-rendering: pixelated;
 }
+/* Tło z paczki grafik to jedyny obraz poza siatką pikseli */
+.background { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center bottom; }
 /* Gruszki mają własne, gęstsze płótno. Podniesiona jest przed wszystkimi panelami. */
 .overlay { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; image-rendering: pixelated; }
 .overlay.lifted { z-index: 5; }
@@ -79,7 +81,7 @@ button:disabled:active { transform: none; }
 }
 .topbar button { pointer-events: auto; }
 .topbar h1 { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 40px; line-height: 40px; color: #2f6b38; }
-[data-theme='1'] .topbar h1, [data-theme='2'] .topbar h1 { color: #fffaea; text-shadow: 1.6px 1.6px 0 #3a2117; }
+.garden:has(.background) .topbar h1, [data-theme='1'] .topbar h1, [data-theme='2'] .topbar h1 { color: #fffaea; text-shadow: 1.6px 1.6px 0 #3a2117; }
 .topbar-side { display: flex; flex-direction: column; align-items: flex-start; gap: 9.6px; min-width: 0; }
 .topbar-right { align-items: flex-end; margin-left: auto; }
 .topbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12.8px; }
@@ -253,7 +255,7 @@ button:disabled:active { transform: none; }
   background: #fffaea;
 }
 .composer button { flex: none; width: 41.6px; padding: 0; display: grid; place-items: center; }
-.hint { font-size: 20px; color: #7d4c2e; }
+.hint { font-size: 20px; color: #7d4c2e; overflow-wrap: anywhere; }
 
 /* Kosmos: planeta i galaktyka */
 .space {
@@ -324,6 +326,17 @@ button:disabled:active { transform: none; }
 .naming input { min-height: 38.4px; padding: 0 11.2px; background: #fffaea; }
 .naming-actions { display: flex; flex-wrap: wrap; gap: 9.6px; }
 .naming-actions button { min-height: 35.2px; padding: 0 12.8px; }
+
+.neighbor { position: absolute; z-index: 2; transform: translateX(round(-50%, 0.8px)); }
+.neighbor-globe { position: absolute; z-index: 1; border-radius: 50%; transform: translate(-50%, -50%); cursor: pointer; }
+.studio { width: 329.6px; max-width: calc(100vw - 40px); box-sizing: border-box; margin-top: 9.6px; padding: 9.6px 12.8px; display: flex; flex-direction: column; align-items: flex-start; gap: 9.6px; font-size: 20px; line-height: 22.4px; background: #fffaea; color: #3a2117; pointer-events: auto; }
+.studio button { min-height: 32px; padding: 0 9.6px; }
+.roblox-login { padding: 9.6px 12.8px 12.8px; display: flex; flex-direction: column; gap: 9.6px; font-size: 20px; line-height: 22.4px; background: #fdf0d0; }
+.roblox-login ol { margin: 0; padding-left: 20px; }
+.roblox-login code { font: inherit; overflow-wrap: anywhere; user-select: text; background: #ffe391; }
+.roblox-login input { min-height: 35.2px; padding: 0 9.6px; background: #fffaea; }
+.accounts-panel { max-height: calc(100vh - 100px); overflow-y: auto; }
+.publish { padding: 8px 9.6px 9.6px; display: flex; flex-direction: column; gap: 6.4px; background: #ffe391; overflow-wrap: anywhere; }
 
 /* Konta */
 .accounts { position: relative; }
@@ -437,7 +450,7 @@ button:disabled:active { transform: none; }
 
 /* Rozwijane menu */
 .nav-button { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 9.6px 0 6.4px; }
-.nav-caret { width: 11.2px; height: 6.4px; background: #3a2117; clip-path: polygon(0 0, 100% 0, 100% 25%, 85.71% 25%, 85.71% 50%, 71.43% 50%, 71.43% 75%, 57.14% 75%, 57.14% 100%, 42.86% 100%, 42.86% 75%, 28.57% 75%, 28.57% 50%, 14.29% 50%, 14.29% 25%, 0 25%); }
+.nav-caret { width: 11.2px; height: 6.4px; background: currentColor; clip-path: polygon(0 0, 100% 0, 100% 25%, 85.71% 25%, 85.71% 50%, 71.43% 50%, 71.43% 75%, 57.14% 75%, 57.14% 100%, 42.86% 100%, 42.86% 75%, 28.57% 75%, 28.57% 50%, 14.29% 50%, 14.29% 25%, 0 25%); }
 .nav-button[aria-expanded='true'] .nav-caret { transform: scaleY(-1); }
 .nav-panel { width: 281.6px; padding: 6.4px; gap: 1.6px; }
 .nav-panel hr { width: 100%; margin: 3.2px 0; border: 0; border-top: 1.6px solid #d9cdbb; }
@@ -574,3 +587,17 @@ button.grip-x:hover, button.grip-x:active { background: #ffe391; }
 }
 @keyframes look-rise { from { transform: translateY(176px); } }
 .look-panel input:focus-visible { outline-offset: 0; }
+
+/* Paczki grafik */
+.packs { width: 409.6px; }
+.pack-list { margin: 0; padding: 1.6px; list-style: none; display: flex; flex-direction: column; gap: 3.2px; max-height: 320px; overflow-y: auto; }
+.pack { display: flex; align-items: center; gap: 4.8px; }
+.pack .nav-item { flex: 1; min-width: 0; }
+.pack .nav-item[aria-pressed='true'] { background: #a9d65c; }
+.pack .nav-item:disabled { box-shadow: none; }
+.pack-icon { display: block; width: 28.8px; height: 28.8px; image-rendering: pixelated; }
+.pack-remove { flex: none; width: 35.2px; height: 35.2px; padding: 0; display: grid; place-items: center; }
+.pack-notes { margin: 0; padding: 0 8px 4.8px 51.2px; list-style: none; color: #8f3029; overflow-wrap: anywhere; }
+.pack-actions { display: flex; flex-wrap: wrap; gap: 9.6px; }
+.pack-actions button { padding: 4.8px 9.6px 6.4px; }
+.packs h3 { font-size: 20px; font-weight: 500; }

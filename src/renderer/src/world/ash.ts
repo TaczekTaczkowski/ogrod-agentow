@@ -1,5 +1,8 @@
 import { THEMES } from './backdrop'
 import { art, blit, box, disc, INK, layer, line, mix, noise, outlined, type Ctx, PX, RES } from './pixel'
+import { dryLeaf, sleek } from './prop'
+import { treeFile } from '../../../shared/packs'
+import { remember, skin } from './skin'
 
 /** Jesion: stare, mądre drzewo świata z twarzą wyrzeźbioną w korze. Od najciemniejszego do najjaśniejszego liścia. */
 const LEAVES = [
@@ -36,7 +39,7 @@ interface Parts {
   front: HTMLCanvasElement
   beard: HTMLCanvasElement
 }
-const parts = new Map<number, Parts>()
+const parts = remember<number, Parts>()
 
 /** Kępa liści: ciemny spód, jasny wierzch od strony słońca i postrzępiony brzeg. */
 export function foliage(c: Ctx, x: number, y: number, rx: number, ry: number, tones: string[], seed: number, leaf = 1): void {
@@ -225,8 +228,23 @@ export interface AshPose {
 
 /** x: środek pnia, foot: poziom ziemi. Oczy są 36 jednostek nad ziemią. */
 export function drawAsh(ctx: Ctx, x: number, foot: number, t: number, theme: number, pose: AshPose): void {
-  const { ground, trunk, back, front, beard } = build(theme)
   const { mood } = pose
+  const own = skin()?.images
+  const tree = own?.[treeFile('drzewo.png')]
+  if (own && tree) {
+    // Drzewo z paczki jest jednym obrazkiem: oczy chodzą za kursorem pod korą, a pień ledwo widocznie oddycha.
+    const eyeballs = own[treeFile('oczy.png')]
+    const open = mood === 'talk' || mood === 'laugh' || mood === 'yawn'
+    const face = open ? own[treeFile('drzewo-krzyk.png')] : pose.blink ? own[treeFile('drzewo-mrugniecie.png')] : tree
+    ctx.save()
+    ctx.translate(x, foot)
+    ctx.scale(1, 1 + Math.sin(t * 1.1) * 0.004)
+    if (eyeballs) blit(ctx, eyeballs, -CX + pose.lookX * 1.4, -FOOT + pose.lookY)
+    blit(ctx, face ?? tree, -CX, -FOOT)
+    ctx.restore()
+    return
+  }
+  const { ground, trunk, back, front, beard } = build(theme)
   const wind = Math.sin(t * 0.7) * 0.8 + (mood === 'dance' ? Math.sin(t * 3.2) * 2 : 0)
   const chuckle = mood === 'laugh' ? Math.sin(t * 16) * 0.4 : 0
   const top = foot - 100
@@ -265,6 +283,10 @@ function drawMagic(ctx: Ctx, x: number, foot: number, t: number, theme: number):
   for (let i = 0; i < 5; i++) {
     const life = (t * 0.09 + noise(i + 7)) % 1
     const [lx, ly] = [x + (noise(i + 80) - 0.5) * 130 + Math.sin(life * 14 + i) * 5, foot - 52 + life * 54]
+    if (sleek(ctx)) {
+      dryLeaf(ctx, i, lx, ly, life * 14 + i)
+      continue
+    }
     box(ctx, LEAVES[theme][3], lx, ly, 1.6, 0.8)
     box(ctx, LEAVES[theme][2], lx + 0.4, ly + 0.8, 1.6, PX)
   }
@@ -361,7 +383,7 @@ function drawPears(ctx: Ctx, x: number, foot: number, t: number): void {
   })
 }
 
-const minis = new Map<number, HTMLCanvasElement>()
+const minis = remember<number, HTMLCanvasElement>()
 export const MINI_W = 46
 export const MINI_H = 50
 /** Gdzie mały Jesion ma oczy. */
@@ -369,6 +391,8 @@ export const MINI_EYES = { side: 3.2, y: 33 }
 
 /** Mały Jesion: na planecie, w biurze i w dłoniach Gruszko BOGA. */
 export function miniAsh(theme: number, res = RES): HTMLCanvasElement {
+  const own = skin()?.images[treeFile('maly.png')]
+  if (own) return own
   const px = 1 / res
   const key = theme + res * 100
   let mini = minis.get(key)

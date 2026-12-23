@@ -1,4 +1,5 @@
 import { foliage } from './ash'
+import { dryLeaf, sleek } from './prop'
 import { art, blit, box, disc, gradient, INK, layer, line, mix, noise, outlined, RES, snap, type Ctx, PX } from './pixel'
 
 interface Theme {
@@ -140,7 +141,8 @@ export class Backdrop {
         // Płatki kwiatów
         const y = (noise(i + 60) * h + t * (5 + noise(i) * 5)) % (h - 40)
         const x = (noise(i + 11) * w + t * 5 + Math.sin(t + i) * 6) % w
-        box(ctx, theme.blossom[i % 3], x, y, Math.sin(t * 3 + i) > 0 ? 2 : 1, 1)
+        if (sleek(ctx)) dryLeaf(ctx, i, x, y, t * 1.5 + i)
+        else box(ctx, theme.blossom[i % 3], x, y, Math.sin(t * 3 + i) > 0 ? 2 : 1, 1)
       }
     }
   }

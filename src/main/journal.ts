@@ -3,7 +3,7 @@ import type { ChatMessage } from '../shared/types'
 
 const FROM: Record<Exclude<ChatMessage['from'], 'agent'>, string> = { me: 'Ty', tree: 'Jesion', god: 'Gruszko BÓG', note: 'Aplikacja', error: 'Problem' }
 
-/** Dopisuje rozmowy do jednego pliku tekstowego. Aplikacja tylko go zapisuje, nigdy nie czyta. */
+/** Dopisuje rozmowy do jednego pliku tekstowego. Aplikacja czyta go tylko raz, żeby odzyskać rozmowy sprzed wersji z pamięcią. */
 export class Journal {
   private readonly file: string
 

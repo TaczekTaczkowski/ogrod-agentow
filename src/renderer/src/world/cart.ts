@@ -1,5 +1,7 @@
+import { cartFile, WHEEL_FILE } from '../../../shared/packs'
 import type { PearId } from './pear'
 import { blit, box, disc, INK, layer, line, mix, outlined, type Ctx, FINE } from './pixel'
+import { remember, skin } from './skin'
 
 const PAD = 3
 const TUB: Record<PearId, string> = {
@@ -143,15 +145,30 @@ function build(id: PearId): HTMLCanvasElement {
   return outlined(c, INK, 1)
 }
 
-const carts = new Map<PearId, HTMLCanvasElement>()
+const carts = remember<PearId, HTMLCanvasElement>()
+
+/** Taczka bez koła: z paczki albo narysowana. */
+export function cartArt(id: PearId): HTMLCanvasElement {
+  let image = carts.get(id)
+  if (!image) carts.set(id, (image = skin()?.images[cartFile(id)] ?? build(id)))
+  return image
+}
 
 /** Taczka: x to koniec uchwytu, y to góra miejsca gruszki. rolled: ile przejechała, od tego kręci się koło. */
 export function drawCart(ctx: Ctx, id: PearId, x: number, y: number, rolled: number, bounce: number): void {
-  let image = carts.get(id)
   // outlined() liczy bez przesunięcia, więc margines jest już w obrazku
-  if (!image) carts.set(id, (image = build(id)))
-  blit(ctx, image, x - PAD, y - PAD + bounce)
+  blit(ctx, cartArt(id), x - PAD, y - PAD + bounce)
+  if (skin()?.noWheel.includes(id)) return
   const [cx, cy, r] = [x + WHEEL.x, y + WHEEL.y, WHEEL.r]
+  const wheel = skin()?.images[WHEEL_FILE]
+  if (wheel) {
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate(rolled / r)
+    blit(ctx, wheel, -6, -6)
+    ctx.restore()
+    return
+  }
   disc(ctx, INK, cx, cy, r + 0.5)
   disc(ctx, '#75675a', cx, cy, r - 0.3)
   disc(ctx, INK, cx, cy, r - 1.3)

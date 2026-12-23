@@ -1,7 +1,9 @@
 import { drawCart } from './cart'
 import { emote } from './jobs'
 import { drawPear, type Pose } from './pear'
-import { box, disc, FINE, GRID, INK, layer, noise, outlined, pen, turned, type Ctx } from './pixel'
+import { density } from './skin'
+import { box, disc, FINE, GRID, INK, layer, line, noise, outlined, pen, softShadow, turned, type Ctx } from './pixel'
+import { gleam, prop, sleek } from './prop'
 import { ctxAlpha } from './space'
 
 /** Płótno bożka w jednostkach gruszki, z zapasem na wygłupy, i jego powiększenie na ekranie. */
@@ -181,10 +183,17 @@ export class Idol {
 
   private paint(t: number, step: number): void {
     const { ctx, mood } = this
+    const dense = density()
+    if (ctx.dense !== dense) {
+      ctx.dense = dense
+      ctx.canvas.width = IDOL.w * FINE * dense
+      ctx.canvas.height = IDOL.h * FINE * dense
+      ctx.imageSmoothingEnabled = false
+    }
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
     if (this.gone) return
-    ctx.setTransform(FINE, 0, 0, FINE, 0, 0)
+    ctx.setTransform(FINE * dense, 0, 0, FINE * dense, 0, 0)
     const walking = !this.stage && !this.flying && this.walk(t, step)
     this.fool(t, walking)
     this.lift += ((mood.working ? 6 : 0) - this.lift) * Math.min(1, step * 4)
@@ -324,7 +333,7 @@ export class Idol {
         for (let i = 0; i < 4; i++) {
           const p = (t * 0.95 + i / 4) % 1
           const side = i % 2 ? 1 : -1
-          fruit(ctx, cx + side * (p * 2 - 1) * 17, ground - 17 - Math.sin(p * Math.PI) * 42, i)
+          fruit(ctx, cx + side * (p * 2 - 1) * 17, ground - 17 - Math.sin(p * Math.PI) * 42, i, side * p * Math.PI * 2)
         }
       }
     } else if (kind === 'hoop') {
@@ -340,6 +349,7 @@ export class Idol {
       front = () => {
         if (size) {
           const y = ground - 14 - up + size * 0.2
+          if (prop(ctx, 'guma', cx, y, { kx: size / 9.6, px: 10, py: 10 })) return
           disc(ctx, '#c94c3a', cx, y, size + 0.7)
           disc(ctx, '#ff8f70', cx, y, size)
           disc(ctx, '#ffd9bf', cx - size * 0.3, y - size * 0.35, size * 0.35)
@@ -375,15 +385,11 @@ export class Idol {
       Object.assign(pose, { eyes: rest < 0.4 ? 'wide' : 'closed', bob: 2 * down + Math.sin(t * 1.6) * 0.7 })
       front = () => {
         const bubble = 2.2 + Math.sin(t * 1.6) * 1.7
-        disc(ctx, '#cdeffa', cx + 8, ground - 17, bubble)
+        if (!prop(ctx, 'banka', cx + 8, ground - 17, { kx: bubble / 9.5, px: 10, py: 10 })) disc(ctx, '#cdeffa', cx + 8, ground - 17, bubble)
         for (let i = 0; i < 3; i++) {
           const p = (t * 0.4 + i / 3) % 1
           const [x, y, w] = [cx + 12 + p * 14, ground - 34 - p * 20, 3 + p * 3]
-          ctxAlpha(ctx, 1 - p, () => {
-            box(ctx, '#ffffff', x, y, w, 1)
-            for (let k = 0; k < w; k += 0.5) box(ctx, '#ffffff', x + w - k - 1, y + k, 1, 1)
-            box(ctx, '#ffffff', x, y + w, w, 1)
-          })
+          ctxAlpha(ctx, 1 - p, () => snore(ctx, x, y, w))
         }
       }
     } else if (kind === 'sneeze') {
@@ -429,7 +435,11 @@ export class Idol {
 
     // Cień i złote iskry
     // Na siedząco cień jest pod brzuszkiem, a nie pod butami
-    if (this.place !== 'float' && this.place !== 'held') ctxAlpha(ctx, 0.5, () => ellipse(ctx, INK, cx, this.place === 'sit' ? ground - 5 : ground, Math.max(5, (this.place === 'sit' ? 8 : 13) - up * 0.3), 1.8))
+    if (this.place !== 'float' && this.place !== 'held') {
+      const [floor, wide] = [this.place === 'sit' ? ground - 5 : ground, Math.max(5, (this.place === 'sit' ? 8 : 13) - up * 0.3)]
+      if ((ctx.dense ?? 1) > 1) softShadow(ctx, cx, floor, wide * 1.35, 3)
+      else ctxAlpha(ctx, 0.5, () => ellipse(ctx, INK, cx, floor, wide, 1.8))
+    }
     const power = mood.working ? 1 : mood.hover ? 0.75 : 0.45
     for (let i = 0; i < 12; i++) {
       const life = (t * (0.25 + noise(i) * 0.3) + noise(i + 9)) % 1
@@ -454,9 +464,29 @@ export class Idol {
   }
 }
 
+/** Literka Z nad śpiącym. */
+export function snore(ctx: Ctx, x: number, y: number, w: number): void {
+  if (sleek(ctx)) {
+    line(ctx, '#ffffff', x, y, x + w, y, 0.6)
+    line(ctx, '#ffffff', x + w, y, x, y + w, 0.6)
+    line(ctx, '#ffffff', x, y + w, x + w, y + w, 0.6)
+    return
+  }
+  box(ctx, '#ffffff', x, y, w, 1)
+  for (let k = 0; k < w; k += 0.5) box(ctx, '#ffffff', x + w - k - 1, y + k, 1, 1)
+  box(ctx, '#ffffff', x, y + w, w, 1)
+}
+
 /** Chmurka w rogu pulpitu, na której można posadzić bożka. */
 export const PERCH = { w: 62, h: 28 }
 export function drawPerch(canvas: HTMLCanvasElement, hot: boolean): void {
+  const smooth = layer(PERCH.w, PERCH.h, FINE, density())
+  if (hot) gleam(smooth, '201, 162, 80', PERCH.w / 2, PERCH.h / 2, PERCH.w / 2, PERCH.h / 2)
+  if (prop(smooth, 'chmurka', 0, 0)) {
+    Object.assign(canvas, { width: smooth.canvas.width, height: smooth.canvas.height })
+    canvas.getContext('2d')!.drawImage(smooth.canvas, 0, 0)
+    return
+  }
   const paint = layer(PERCH.w, PERCH.h, FINE)
   const puffs = [[12, 17, 9, 8], [24, 11, 10, 9], [38, 12, 10, 9], [50, 17, 9, 8], [31, 18, 24, 7]] as const
   for (const [x, y, rx, ry] of puffs) disc(paint, hot ? '#ffcb47' : '#8fd6f2', x, y, rx, ry)
@@ -476,6 +506,7 @@ export function drawPerch(canvas: HTMLCanvasElement, hot: boolean): void {
 
 /** Lupa przy oku: szkło powiększa źrenicę, a rączka kończy się w dłoni. */
 export function drawLens(ctx: Ctx, x: number, y: number, t: number): void {
+  if (prop(ctx, 'lupa', x, y, { kx: 0.9, px: 9, py: 9 })) return
   for (const [color, size] of [[INK, 3], [ '#c9761d', 2]] as const) for (let i = 0; i < 9; i += 0.5) box(ctx, color, x + 4 + i * 0.8 - size / 2, y + 4 + i * 0.6 - size / 2, size, size)
   disc(ctx, INK, x, y, 7.5)
   disc(ctx, '#ffcb47', x, y, 7)
@@ -488,6 +519,7 @@ export function drawLens(ctx: Ctx, x: number, y: number, t: number): void {
 
 /** Słuchawki. x: środek bożka, y: góra jego miejsca. */
 export function drawHeadphones(ctx: Ctx, x: number, y: number): void {
+  if (prop(ctx, 'sluchawki', x, y + 18, { px: 13, py: 14 })) return
   for (const [color, size] of [[INK, 2.5], ['#c94c3a', 1.5]] as const) {
     for (let a = Math.PI; a < Math.PI * 2; a += 0.04) box(ctx, color, x + Math.cos(a) * 9.5 - size / 2, y + 18 + Math.sin(a) * 12 - size / 2, size, size)
   }
@@ -505,6 +537,7 @@ export function drawNotes(ctx: Ctx, x: number, y: number, t: number): void {
     const side = i % 2 ? 1 : -1
     const [nx, ny] = [x + side * (14 + life * 9) + Math.sin(t * 3 + i) * 2, y - life * 24]
     ctxAlpha(ctx, Math.min(1, (1 - life) * 2), () => {
+      if (prop(ctx, 'znak-3', nx, ny - 3, { kx: 0.65, px: 6, py: 6, turn: Math.sin(t * 3 + i) * 0.2 })) return
       for (const [color, grow] of [[INK, 0.5], [['#ffcb47', '#8fd6f2', '#ff8f70', '#a9d65c'][i], 0]] as const) {
         disc(ctx, color, nx, ny, 1.8 + grow, 1.4 + grow)
         box(ctx, color, nx + 1 - grow, ny - 6 - grow, 1 + grow * 2, 6 + grow * 2)
@@ -515,7 +548,8 @@ export function drawNotes(ctx: Ctx, x: number, y: number, t: number): void {
 }
 
 /** Mała złota gruszka do żonglowania. */
-export function fruit(ctx: Ctx, x: number, y: number, seed: number): void {
+export function fruit(ctx: Ctx, x: number, y: number, seed: number, turn = 0): void {
+  if (prop(ctx, `owoc-${(seed % 4) + 1}`, x, y, { px: 5, py: 7.5, turn })) return
   const color = ['#f7b733', '#ef6a50', '#76bd4a', '#57aee0'][seed % 4]
   disc(ctx, INK, x, y + 1.5, 4, 3.7)
   disc(ctx, INK, x, y - 2, 2.6, 2.8)
@@ -529,6 +563,15 @@ export function fruit(ctx: Ctx, x: number, y: number, seed: number): void {
 export function smoke(ctx: Ctx, x: number, y: number, at: number, size: number): void {
   if (at < 0 || at >= 1) return
   const spread = 1 - (1 - at) ** 3
+  if (sleek(ctx)) {
+    ctxAlpha(ctx, 1 - at, () => {
+      for (let i = 0; i < 16; i++) {
+        const r = (3 + noise(i) * 12) * size * spread
+        gleam(ctx, i % 3 ? '92, 96, 98' : '40, 38, 40', x + Math.cos(i * 0.57) * r * 1.3, y + Math.sin(i * 0.57) * r - at * 5, (9 + at * 9) * size * (0.6 + noise(i + 3) * 0.7), undefined, 'source-over')
+      }
+    })
+    return
+  }
   ctxAlpha(ctx, 1 - at * at, () => {
     for (let i = 0; i < 11; i++) {
       const angle = i * 0.57
@@ -543,6 +586,12 @@ export function smoke(ctx: Ctx, x: number, y: number, at: number, size: number):
 }
 
 export function drawHalo(ctx: Ctx, x: number, y: number, shine: number, wide = 1, part: 'all' | 'front' | 'back' = 'all'): void {
+  // Obie połówki z paczki leżą dokładnie na sobie
+  const back = part === 'front' || prop(ctx, 'aureola-tyl', x, y, { kx: wide, px: 11, py: 4 })
+  if (back && (part === 'back' || prop(ctx, 'aureola-przod', x, y, { kx: wide, px: 11, py: 4 }))) {
+    if (part !== 'back') gleam(ctx, '255, 214, 120', x + Math.cos(shine) * 8.5 * wide, y + (part === 'front' ? Math.abs(Math.sin(shine)) : Math.sin(shine)) * 2.2 * wide, 1.6)
+    return
+  }
   const [from, to] = part === 'front' ? [0, Math.PI] : part === 'back' ? [Math.PI, Math.PI * 2] : [0, Math.PI * 2]
   for (const [color, size] of [['#8a4a0e', 1.5], ['#ffcf47', 1]] as const) {
     for (let a = from; a < to; a += 0.05) box(ctx, color, x + Math.cos(a) * 8.5 * wide - size / 2, y + Math.sin(a) * 2.2 * wide - size / 2, size, size)
@@ -551,6 +600,7 @@ export function drawHalo(ctx: Ctx, x: number, y: number, shine: number, wide = 1
 }
 
 export function ellipse(ctx: Ctx, color: string, cx: number, cy: number, rx: number, ry: number): void {
+  if (sleek(ctx)) return disc(ctx, color, cx, cy, rx, ry)
   for (let dy = -ry; dy < ry; dy += 0.5) {
     const w = rx * Math.sqrt(Math.max(0, 1 - ((dy + 0.25) / ry) ** 2))
     if (w > 0) box(ctx, color, cx - w, cy + dy, w * 2, 0.5)

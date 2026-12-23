@@ -6,6 +6,7 @@ import { PalChat, type Talk } from './PalChat'
 import { track } from './Resize'
 import { BODY, drawPerch, Idol, IDOL } from './world/idol'
 import { grid } from './world/pixel'
+import { useSkin } from './world/skin'
 
 /** Środek bożka stojącego w samym rogu, licząc od boku ekranu. */
 const HOME = 121.6
@@ -281,7 +282,8 @@ function Desk({ state }: { state: AppState }) {
 
 function Cloud({ side, hot }: { side: Perch['side']; hot: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  useEffect(() => drawPerch(canvas.current!, hot), [hot])
+  const skin = useSkin()
+  useEffect(() => drawPerch(canvas.current!, hot), [hot, skin])
   return <canvas ref={canvas} className="perch" data-side={side} aria-hidden="true" />
 }
 

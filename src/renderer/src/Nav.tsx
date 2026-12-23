@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { GOD_ID, GOD_NAME, OFFICE_ID, TREE_ID, type AppState } from '../../shared/types'
 import { AccountsList } from './Accounts'
 import { Icon, Portrait } from './Icon'
+import { PacksPanel } from './Packs'
 
 export type Screen = 'garden' | 'planet' | 'galaxy' | 'heaven'
 
@@ -9,7 +10,7 @@ const TITLES: Record<Screen, string> = { garden: 'Ogród', planet: 'Wybierz ogr�
 
 /** Jedno rozwijane menu zamiast rzędu przycisków: wszystkie miejsca w aplikacji i konta. */
 export function Nav({ state, here, go }: { state: AppState; here: Screen; go: (to: Screen) => void }) {
-  const [open, setOpen] = useState<'no' | 'places' | 'accounts'>('no')
+  const [open, setOpen] = useState<'no' | 'places' | 'accounts' | 'packs'>('no')
   const box = useRef<HTMLDivElement>(null)
   const garden = state.gardens.find((other) => other.path === state.active)
   const elsewhere = state.gardens.some((other) => other.asks > 0 && (other !== garden || here !== 'garden'))
@@ -76,6 +77,12 @@ export function Nav({ state, here, go }: { state: AppState; here: Screen; go: (t
             </span>
             <span className="nav-label">Bożek na pulpicie</span>
           </button>
+          <button className="nav-item" onClick={() => setOpen('packs')}>
+            <span className="nav-icon">
+              <Icon name="brush" />
+            </span>
+            <span className="nav-label">Paczki grafik</span>
+          </button>
           <button className="nav-item" onClick={() => setOpen('accounts')}>
             <span className="nav-icon">
               <Icon name="person" />
@@ -83,6 +90,11 @@ export function Nav({ state, here, go }: { state: AppState; here: Screen; go: (t
             <span className="nav-label">Konta</span>
           </button>
         </nav>
+      )}
+      {open === 'packs' && (
+        <section className="pb accounts-panel packs" aria-label="Paczki grafik">
+          <PacksPanel />
+        </section>
       )}
       {open === 'accounts' && (
         <section className="pb accounts-panel" aria-label="Konta">

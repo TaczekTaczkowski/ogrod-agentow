@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { Pack } from '../shared/packs'
 import type { AppState, GardenApi, Leap, OpenTarget } from '../shared/types'
 
 // Jedyne, co ekran może zrobić poza sobą.
@@ -9,6 +10,18 @@ const api: GardenApi = {
     ipcRenderer.on('garden:state', handler)
     return () => ipcRenderer.off('garden:state', handler)
   },
+  currentPack: () => ipcRenderer.invoke('packs:current'),
+  onPack: (listener) => {
+    const handler = (_event: unknown, pack: Pack | null) => listener(pack)
+    ipcRenderer.on('packs:worn', handler)
+    return () => ipcRenderer.off('packs:worn', handler)
+  },
+  listPacks: () => ipcRenderer.invoke('packs:list'),
+  usePack: (id) => ipcRenderer.invoke('packs:use', id),
+  importPack: () => ipcRenderer.invoke('packs:import'),
+  exportPack: (source) => ipcRenderer.invoke('packs:export', source),
+  removePack: (id) => ipcRenderer.invoke('packs:remove', id),
+  openPacks: () => ipcRenderer.invoke('packs:folder'),
   openLook: () => ipcRenderer.invoke('look:open'),
   lookImage: () => ipcRenderer.invoke('look:image'),
   lookReady: () => ipcRenderer.invoke('look:ready'),
@@ -50,8 +63,13 @@ const api: GardenApi = {
   changeMeeting: (id, wish, hint) => ipcRenderer.invoke('office:meeting', id, wish, hint ?? ''),
   accounts: () => ipcRenderer.invoke('accounts:get'),
   connect: (id) => ipcRenderer.invoke('accounts:connect', id),
-  createGarden: (name) => ipcRenderer.invoke('garden:create', name),
-  addGarden: () => ipcRenderer.invoke('garden:add'),
+  robloxClient: () => ipcRenderer.invoke('roblox:client'),
+  robloxLogin: (clientId) => ipcRenderer.invoke('roblox:login', clientId),
+  robloxLogout: () => ipcRenderer.invoke('roblox:logout'),
+  robloxPage: () => ipcRenderer.invoke('roblox:page'),
+  studioStatus: () => ipcRenderer.invoke('roblox:studio'),
+  createGarden: (name, world) => ipcRenderer.invoke('garden:create', name, world),
+  addGarden: (world) => ipcRenderer.invoke('garden:add', world),
   selectGarden: (path) => ipcRenderer.invoke('garden:select', path),
   removeGarden: (path) => ipcRenderer.invoke('garden:remove', path),
   send: (who, text) => ipcRenderer.invoke('garden:send', who, text),
@@ -63,6 +81,9 @@ const api: GardenApi = {
   commit: (path, message) => ipcRenderer.invoke('git:commit', path, message),
   push: (path) => ipcRenderer.invoke('git:push', path),
   openRepo: (path) => ipcRenderer.invoke('git:open', path),
+  planPublish: (path) => ipcRenderer.invoke('vercel:plan', path),
+  publish: (path, seen) => ipcRenderer.invoke('vercel:publish', path, seen),
+  openSite: (path) => ipcRenderer.invoke('vercel:open', path),
   setHelper: (on) => ipcRenderer.invoke('pal:show', on),
   palSolid: (on) => ipcRenderer.invoke('pal:solid', on),
   palMenu: () => ipcRenderer.invoke('pal:menu'),

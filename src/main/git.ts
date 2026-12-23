@@ -7,8 +7,8 @@ import { Friendly } from './github.ts'
 
 /** Hooki i fsmonitor to komendy zapisane w repozytorium. Aplikacja nie uruchamia ich po cichu. */
 const QUIET = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'core.quotePath=false']
-const SECRET_FILE = /(^|\/)(\.env(\.(?!example$|sample$)[^/]*)?|id_(rsa|ed25519|ecdsa)|credentials\.json|[^/]+\.(pem|pfx|p12|key))$/i
-const SECRET_TEXT = /gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{30,}|sk-ant-[\w-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----/
+export const SECRET_FILE = /(^|\/)(\.env(\.(?!example$|sample$)[^/]*)?|id_(rsa|ed25519|ecdsa)|credentials\.json|[^/]+\.(pem|pfx|p12|key))$/i
+export const SECRET_TEXT = /gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{30,}|sk-ant-[\w-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----/
 
 interface Out {
   ok: boolean

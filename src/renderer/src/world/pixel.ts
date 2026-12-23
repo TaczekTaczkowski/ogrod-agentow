@@ -1,10 +1,12 @@
 import { tint } from './palette'
+import { remember, sizeOf, sized } from './skin'
 
 // Cała aplikacja ma jedną siatkę: piksel gry to GRID pikseli CSS, czyli przy skali 125% dokładnie
 // 2x2 piksele ekranu. Sceny liczymy w jednostkach po 4 piksele CSS (2,5 piksela gry),
 // a postacie w mniejszych jednostkach, po 2 piksele gry.
 
-export type Ctx = CanvasRenderingContext2D & { res?: number }
+/** dense: ile pikseli płótna ma jeden piksel gry. */
+export type Ctx = CanvasRenderingContext2D & { res?: number; dense?: number }
 export const GRID = 1.6
 export const SCALE = 4
 /** Piksele gry na jednostkę: sceny i postaci. */
@@ -25,24 +27,28 @@ export function pen(canvas: HTMLCanvasElement, res = RES): Ctx {
 }
 
 /** Dopasowuje płótno do miejsca: jeden piksel płótna to zawsze jeden piksel siatki. */
-export function fit(ctx: Ctx, width: number, height: number): void {
+export function fit(ctx: Ctx, width: number, height: number, dense = 1): void {
   const { canvas } = ctx
-  canvas.width = Math.max(1, Math.ceil(width / GRID))
-  canvas.height = Math.max(1, Math.ceil(height / GRID))
-  canvas.style.width = `${canvas.width * GRID}px`
-  canvas.style.height = `${canvas.height * GRID}px`
+  const [wide, tall] = [Math.max(1, Math.ceil(width / GRID)), Math.max(1, Math.ceil(height / GRID))]
+  canvas.width = wide * dense
+  canvas.height = tall * dense
+  canvas.style.width = `${wide * GRID}px`
+  canvas.style.height = `${tall * GRID}px`
+  ctx.dense = dense
   ctx.imageSmoothingEnabled = false
-  const res = ctx.res ?? RES
+  const res = (ctx.res ?? RES) * dense
   ctx.setTransform(res, 0, 0, res, 0, 0)
 }
 
-export function layer(width: number, height: number, res = RES): Ctx {
+export function layer(width: number, height: number, res = RES, dense = 1): Ctx {
   const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.ceil(width * res))
-  canvas.height = Math.max(1, Math.ceil(height * res))
+  canvas.width = Math.max(1, Math.ceil(width * res)) * dense
+  canvas.height = Math.max(1, Math.ceil(height * res)) * dense
   const ctx = pen(canvas, res)
   ctx.imageSmoothingEnabled = false
-  ctx.scale(res, res)
+  ctx.dense = dense
+  ctx.scale(res * dense, res * dense)
+  if (dense > 1) sized(canvas, canvas.width / dense / res, canvas.height / dense / res)
   return ctx
 }
 
@@ -50,7 +56,8 @@ export function layer(width: number, height: number, res = RES): Ctx {
 export function fine(ctx: Ctx, x: number, y: number, paint: () => void): void {
   const res = ctx.res ?? RES
   ctx.save()
-  ctx.setTransform(FINE, 0, 0, FINE, Math.round(x * res), Math.round(y * res))
+  const dense = ctx.dense ?? 1
+  ctx.setTransform(FINE * dense, 0, 0, FINE * dense, Math.round(x * res) * dense, Math.round(y * res) * dense)
   ctx.res = FINE
   paint()
   ctx.res = res
@@ -66,6 +73,7 @@ export function turned(ctx: Ctx, angle: number, x: number, y: number, paint: (ct
   spare ??= layer(1, 1, 1)
   if (spare.canvas.width !== width || spare.canvas.height !== height) Object.assign(spare.canvas, { width, height })
   spare.res = ctx.res
+  spare.dense = ctx.dense
   spare.setTransform(1, 0, 0, 1, 0, 0)
   spare.imageSmoothingEnabled = false
   spare.clearRect(0, 0, width, height)
@@ -76,14 +84,37 @@ export function turned(ctx: Ctx, angle: number, x: number, y: number, paint: (ct
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, px, py)
   ctx.rotate(angle)
+  ctx.imageSmoothingEnabled = (ctx.dense ?? 1) > 1
   ctx.drawImage(spare.canvas, -px, -py)
   ctx.restore()
 }
 
-/** Rysuje gotową warstwę piksel w piksel. */
+/** Rysuje gotową warstwę piksel w piksel, a gęsty obrazek z paczki gładko i w jego własnym rozmiarze. */
 export function blit(ctx: Ctx, image: HTMLCanvasElement, x: number, y: number): void {
   const res = ctx.res ?? RES
+  const size = sizeOf(image)
+  if (size && image.width > size.w * res) {
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(image, x, y, size.w, size.h)
+    ctx.imageSmoothingEnabled = false
+    return
+  }
   ctx.drawImage(image, snap(x, res), snap(y, res), image.width / res, image.height / res)
+}
+
+/** Miękki cień pod postacią. Używany przy gęstych paczkach zamiast kratki. */
+export function softShadow(ctx: Ctx, x: number, y: number, rx: number, ry: number): void {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(rx, ry)
+  const fade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
+  fade.addColorStop(0, 'rgba(6, 8, 8, 0.75)')
+  fade.addColorStop(0.55, 'rgba(6, 8, 8, 0.45)')
+  fade.addColorStop(1, 'rgba(6, 8, 8, 0)')
+  ctx.fillStyle = fade
+  ctx.fillRect(-1, -1, 2, 2)
+  ctx.restore()
 }
 
 const weaves = new Map<string, CanvasPattern>()
@@ -104,7 +135,18 @@ function weave(ctx: Ctx, color: string, level: number): CanvasPattern {
   return pattern
 }
 
+/** Gęste płótno: zamiast kratki prawdziwa przezroczystość, a zamiast małych kwadratów okrągłe krople. */
+function sleekBox(ctx: Ctx, color: string, x: number, y: number, w: number, h: number): void {
+  if (w <= 0 || h <= 0) return
+  ctx.fillStyle = tint(color)
+  if (Math.abs(w - h) > 0.01 || w > 2) return ctx.fillRect(x, y, w, h)
+  ctx.beginPath()
+  ctx.arc(x + w / 2, y + h / 2, w * 0.56, 0, 7)
+  ctx.fill()
+}
+
 export function box(ctx: Ctx, color: string, x: number, y: number, w = 1, h = 1): void {
+  if ((ctx.dense ?? 1) > 1) return sleekBox(ctx, color, x, y, w, h)
   const res = ctx.res ?? RES
   const [left, top] = [Math.round(x * res), Math.round(y * res)]
   // Postacie mają równe wymiary, a w scenie liczą się końce, żeby nie było szpar.
@@ -124,13 +166,23 @@ export function box(ctx: Ctx, color: string, x: number, y: number, w = 1, h = 1)
   const now = ctx.getTransform()
   ctx.save()
   ctx.globalAlpha = 1
-  ctx.setTransform(1, 0, 0, 1, Math.round(now.e), Math.round(now.f))
+  const dense = ctx.dense ?? 1
+  ctx.imageSmoothingEnabled = false
+  ctx.setTransform(dense, 0, 0, dense, Math.round(now.e), Math.round(now.f))
   ctx.fillStyle = weave(ctx, color, Math.min(3, level))
   ctx.fillRect(now.a < 0 ? -left - wide : left, top, wide, tall)
   ctx.restore()
 }
 
 export function disc(ctx: Ctx, color: string, cx: number, cy: number, rx: number, ry = rx): void {
+  if ((ctx.dense ?? 1) > 1) {
+    if (rx <= 0 || ry <= 0) return
+    ctx.fillStyle = tint(color)
+    ctx.beginPath()
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, 7)
+    ctx.fill()
+    return
+  }
   const res = ctx.res ?? RES
   const step = 1 / res
   for (let dy = -ry; dy < ry; dy += step) {
@@ -141,6 +193,16 @@ export function disc(ctx: Ctx, color: string, cx: number, cy: number, rx: number
 }
 
 export function line(ctx: Ctx, color: string, x0: number, y0: number, x1: number, y1: number, size = 1): void {
+  if ((ctx.dense ?? 1) > 1) {
+    ctx.strokeStyle = tint(color)
+    ctx.lineWidth = size
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.moveTo(x0 + size / 2, y0 + size / 2)
+    ctx.lineTo(x1 + size / 2, y1 + size / 2)
+    ctx.stroke()
+    return
+  }
   const steps = Math.max(1, Math.round(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * (ctx.res ?? RES)))
   for (let i = 0; i <= steps; i++) {
     const [x, y] = [x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps]
@@ -201,7 +263,7 @@ export function outlined(source: Ctx, color = INK, size = 1): HTMLCanvasElement 
   return out.canvas
 }
 
-const cache = new Map<string, HTMLCanvasElement>()
+const cache = remember<string, HTMLCanvasElement>()
 
 /** Rysunek z liter: każda litera to kolor z palety, kropka to przezroczystość. */
 export function art(ctx: Ctx, rows: string[], palette: Record<string, string>, x: number, y: number): void {
@@ -235,6 +297,13 @@ export function mix(a: string, b: string, t: number): string {
 export function gradient(ctx: Ctx, stops: string[], units: number): void {
   const res = ctx.res ?? RES
   const [wide, tall] = [ctx.canvas.width / res, units / stops.length]
+  if ((ctx.dense ?? 1) > 1) {
+    const fade = ctx.createLinearGradient(0, 0, 0, units)
+    stops.forEach((color, i) => fade.addColorStop((i + 0.5) / stops.length, tint(color)))
+    ctx.fillStyle = fade
+    ctx.fillRect(0, 0, wide, units)
+    return
+  }
   stops.forEach((color, i) => {
     box(ctx, color, 0, i * tall, wide, tall + PX)
     if (!i) return

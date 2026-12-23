@@ -4,8 +4,10 @@ import { drawCart } from './cart'
 import { drawHalo, drawHeadphones, drawNotes, ellipse, fruit, smoke } from './idol'
 import { emote } from './jobs'
 import { drawPear, type Pose } from './pear'
-import { blit, box, disc, fine, INK, layer, line, noise, PX, SCALE, type Ctx } from './pixel'
-import { ctxAlpha, Scene } from './space'
+import { blit, box, disc, fine, INK, layer, line, noise, PX, RES, SCALE, softShadow, type Ctx } from './pixel'
+import { gleam, own, sleek, stamp } from './prop'
+import { density } from './skin'
+import { cover, ctxAlpha, Scene } from './space'
 import { drawSquirrel } from './squirrel'
 
 const GOLD = ['#7d4c2e', '#f0a52c', '#ffcb47', '#ffe391']
@@ -57,6 +59,8 @@ const SKY: Record<Hour, string[]> = {
   night: ['#113240', '#17495a', '#1f6a78']
 }
 
+const VIEW: Record<Hour, string> = { day: 'dzien', dusk: 'zmierzch', night: 'noc' }
+
 /** Za oknem jest ta sama pora dnia co u użytkownika. Zimą zmierzcha wcześniej. */
 function hourOf(date: Date): Hour {
   const winter = [10, 11, 0, 1].includes(date.getMonth())
@@ -92,6 +96,10 @@ export class OfficeScene extends Scene {
   private hot: Egg | null = null
   private mouse = { x: 0, y: 0 }
   private before = 0
+
+  protected override forget(): void {
+    this.roomKey = ''
+  }
 
   land(): void {
     if (this.landed < 0) this.landed = performance.now() / 1000
@@ -182,7 +190,110 @@ export class OfficeScene extends Scene {
     }
   }
 
+  /** Pokój z obrazków paczki, z tymi samymi dziurami na okno i przejście co rysowany. */
+  private paintSet(): HTMLCanvasElement | null {
+    const [wall, panel, boards] = [own('biuro/sciana.png'), own('biuro/boazeria.png'), own('biuro/podloga.png')]
+    if (!wall || !panel || !boards) return null
+    const { w, h } = this
+    const p = this.plan()
+    const c = layer(w, h, RES, density())
+    c.imageSmoothingEnabled = true
+    c.imageSmoothingQuality = 'high'
+    const from = (p.cx % 48) - 48
+    // Zakładka zakrywa szwy między kafelkami
+    for (let y = 0; y < p.floor; y += 48) for (let x = from; x < w; x += 48) c.drawImage(wall, x, y, 48.15, 48.15)
+    for (let x = from; x < w; x += 48) c.drawImage(panel, x, p.floor - 16, 48.15, 16)
+    const deep = h - p.floor
+    const wide = Math.max(w, deep * 6)
+    c.drawImage(boards, p.cx - wide / 2, p.floor, wide, deep)
+    // Cień pod sufitem, w rogach i na styku z podłogą
+    const shade = (x0: number, y0: number, x1: number, y1: number, alpha: number) => {
+      const fade = c.createLinearGradient(x0, y0, x1, y1)
+      fade.addColorStop(0, `rgba(3, 4, 5, ${alpha})`)
+      fade.addColorStop(1, 'rgba(3, 4, 5, 0)')
+      c.fillStyle = fade
+      c.fillRect(0, 0, w, h)
+    }
+    shade(0, 0, 0, h * 0.35, 0.75)
+    shade(0, 0, w * 0.16, 0, 0.6)
+    shade(w, 0, w * 0.84, 0, 0.6)
+    c.fillStyle = 'rgba(3, 4, 5, 0.55)'
+    c.fillRect(0, p.floor - 0.4, w, 0.8)
+    const rug = (p.half + 24) / 80
+    stamp(c, 'biuro/dywan.png', p.cx, h - 9, { px: 80, py: 12, kx: rug, ky: 0.85 })
+    if (p.rich) {
+      const { x, y, w: pw, h: ph } = p.window
+      const r = pw / 2
+      c.save()
+      c.globalCompositeOperation = 'destination-out'
+      c.fillStyle = '#000000'
+      c.beginPath()
+      c.moveTo(x, y + ph)
+      c.lineTo(x, y + r)
+      c.ellipse(x + r, y + r, r, r, 0, Math.PI, Math.PI * 2)
+      c.lineTo(x + pw, y + ph)
+      c.fill()
+      c.restore()
+      // Otwór na obrazku okna: 44 na 104 jednostki, od punktu 10, 8
+      if (!stamp(c, 'biuro/okno.png', x, y, { px: 10, py: 8, kx: pw / 44, ky: ph / 104 })) {
+        c.strokeStyle = '#1c120c'
+        c.lineWidth = 2
+        c.strokeRect(x, y, pw, ph)
+      }
+      const s = p.shelf
+      box(c, INK, s.x - 2, s.y - 3, s.w + 4, s.h + 3)
+      c.clearRect(s.x, s.y, s.w, s.h)
+      this.shelf = this.shelfImage(s.w, s.h)
+    }
+    const { x, y, sw, sh } = p
+    for (const dx of [0.3, 0.7]) line(c, INK, x + sw * dx - 0.5, 0, x + sw * dx - 0.5, y - 3, 1)
+    if (!this.nine(c, x - 5, y - 5, sw + 10, sh + 10)) for (const [color, grow] of [[INK, 4.4], [GOLD[1], 2.4], [INK, 0.8]] as const) box(c, color, x - grow, y - grow, sw + grow * 2, sh + grow * 2)
+    return c.canvas
+  }
+
+  /** Rama z czterech rogów i powtarzanych boków, żeby pasowała do każdego okna. */
+  private nine(c: Ctx, x: number, y: number, w: number, h: number): boolean {
+    const image = own('biuro/rama.png')
+    if (!image) return false
+    const k = image.width / 40
+    c.fillStyle = '#050506'
+    c.fillRect(x + 4, y + 4, w - 8, h - 8)
+    const part = (sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw = sw, dh = sh) => c.drawImage(image, sx * k, sy * k, sw * k, sh * k, dx, dy, dw, dh)
+    const [across, down] = [Math.max(1, Math.round((w - 20) / 20)), Math.max(1, Math.round((h - 20) / 20))]
+    for (let i = 0; i < across; i++) {
+      const step = (w - 20) / across
+      part(10, 0, 20, 10, x + 10 + i * step, y, step + 0.1)
+      part(10, 30, 20, 10, x + 10 + i * step, y + h - 10, step + 0.1)
+    }
+    for (let i = 0; i < down; i++) {
+      const step = (h - 20) / down
+      part(0, 10, 10, 20, x, y + 10 + i * step, 10, step + 0.1)
+      part(30, 10, 10, 20, x + w - 10, y + 10 + i * step, 10, step + 0.1)
+    }
+    for (const [sx, dx] of [[0, x], [30, x + w - 10]]) for (const [sy, dy] of [[0, y], [30, y + h - 10]]) part(sx, sy, 10, 10, dx, dy)
+    return true
+  }
+
+  /** Regał z obrazka. Gdy ściana jest wyższa, powtarzają się dolne półki, bo złota księga jest tylko jedna. */
+  private shelfImage(w: number, h: number): HTMLCanvasElement {
+    const image = own('biuro/regal.png')
+    if (!image) return this.paintShelf(w, h)
+    const c = layer(w, h, RES, density())
+    c.imageSmoothingEnabled = true
+    c.imageSmoothingQuality = 'high'
+    const k = w / 44
+    const px = image.width / 44
+    for (let y = 0; y < h; ) {
+      const [top, tall] = y ? [35, 84] : [0, 119]
+      c.drawImage(image, 0, top * px, image.width, tall * px, 0, y, w, tall * k + 0.1)
+      y += tall * k
+    }
+    return c.canvas
+  }
+
   private paintRoom(): void {
+    this.room = this.paintSet()
+    if (this.room) return
     const { w, h } = this
     const p = this.plan()
     const c = layer(w, h)
@@ -450,9 +561,13 @@ export class OfficeScene extends Scene {
   private outside(t: number, at: Rect, hour: Hour, snow: boolean): void {
     const { ctx } = this
     const { x, y, w, h } = at
-    SKY[hour].forEach((color, i) => box(ctx, color, x, y + (h * i) / 3, w, h / 3 + 1))
+    const view = own(`biuro/widok-${VIEW[hour]}.jpg`)
+    if (view) cover(ctx, view, x, y, w, h)
+    else SKY[hour].forEach((color, i) => box(ctx, color, x, y + (h * i) / 3, w, h / 3 + 1))
     const [sx, sy] = [x + w * 0.68, y + h * 0.2]
-    if (hour === 'night') {
+    if (view) {
+      // Słońce i księżyc są na zdjęciu
+    } else if (hour === 'night') {
       for (let i = 0; i < 16; i++) if (Math.sin(t * (0.6 + noise(i)) + i) > -0.4) box(ctx, i % 3 ? '#fffaea' : '#ffe391', x + noise(i + 2) * w, y + noise(i + 6) * h * 0.7, PX, PX)
       disc(ctx, '#ffe391', sx, sy, 4.4)
       disc(ctx, SKY.night[0], sx - 2, sy - 1.2, 3.8)
@@ -464,7 +579,7 @@ export class OfficeScene extends Scene {
     if (since < 4.5) this.visitor(t, at, since / 4.5, this.guest)
     else if (tease < 4.5 && !this.still) this.visitor(t, at, tease / 4.5, Math.floor(t / 53) % 3)
     const [light, shade] = hour === 'night' ? ['#2e949b', '#1f6a78'] : hour === 'dusk' ? ['#ffe391', '#ffb893'] : ['#fffaea', '#cdeffa']
-    for (const [color, up, speed] of [[shade, 9, 1.2], [light, 5, 2]] as const) {
+    if (!view) for (const [color, up, speed] of [[shade, 9, 1.2], [light, 5, 2]] as const) {
       for (let i = 0; i < 7; i++) {
         const cx = x - 8 + ((i * 9 + t * speed + noise(i + up) * 5) % (w + 18))
         disc(ctx, color, cx, y + h - up * 0.6 + noise(i) * 2, 7, up * 0.75)
@@ -482,19 +597,24 @@ export class OfficeScene extends Scene {
       for (const s of [-1, 1]) disc(ctx, '#fffaea', x + s * 5, y - 5 + Math.sin(t * 14) * 2 * s, 5, 2.4)
       fine(ctx, x - 14, y - 12, () => drawCart(ctx, 'klapsa', 0, 0, t * 20, 0))
     } else if (kind === 1) {
-      disc(ctx, INK, x, y - 22, 7.4, 8.2)
-      disc(ctx, '#ef6a50', x, y - 22, 6.8, 7.6)
-      disc(ctx, '#ffb893', x - 2.4, y - 25, 1.8, 2.4)
-      line(ctx, INK, x, y - 14, x, y - 2, PX)
+      if (!stamp(ctx, 'biuro/balonik.png', x, y - 2, { px: 8, py: 34 })) {
+        disc(ctx, INK, x, y - 22, 7.4, 8.2)
+        disc(ctx, '#ef6a50', x, y - 22, 6.8, 7.6)
+        disc(ctx, '#ffb893', x - 2.4, y - 25, 1.8, 2.4)
+        line(ctx, INK, x, y - 14, x, y - 2, PX)
+      }
       fine(ctx, x, y + 14, () => drawPear(ctx, AGENT_IDS[(this.times.okno ?? 0) % AGENT_IDS.length], -22, -39, { eyes: 'happy', mouth: 'open', left: Math.sin(t * 5) * 2, right: -Math.sin(t * 5) * 2 }))
     } else {
       ctxAlpha(ctx, 0.5, () => { for (let i = 0; i < 16; i += PX) box(ctx, '#dff0a0', x - 2 - i * 0.35, y + i, 4 + i * 0.7, PX) })
+      const saucer = stamp(ctx, 'biuro/ufo.png', x, y, { px: 13, py: 11 })
+      if (!saucer) {
       disc(ctx, INK, x, y - 4, 5, 5)
       disc(ctx, '#d8f6ee', x, y - 4, 4.4, 4.4)
       disc(ctx, '#76bd4a', x, y - 3.4, 1.8, 2.2)
       disc(ctx, INK, x, y, 11, 3.4)
       disc(ctx, '#d9cdbb', x, y - 0.4, 10.4, 2.6)
       for (let i = -2; i <= 2; i++) box(ctx, PARTY[(i + 2 + Math.floor(t * 6)) % 5], x + i * 3.6 - 0.6, y, 1.2, 1.2)
+      }
       fine(ctx, x, y + 14 - Math.min(6, p * 12), () => fruit(ctx, 0, 0, 0))
     }
   }
@@ -505,6 +625,24 @@ export class OfficeScene extends Scene {
     const { x, y, w, h } = at
     const base = y + h - 2
     const mid = x + w / 2
+    const vault = own('biuro/skarbiec.png')
+    if (vault) {
+      // Skarb leży na dole, a wyższa ściana dostaje więcej cegieł
+      const [k, one] = [w / 44, vault.width / 44]
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(x, y, w, h)
+      ctx.clip()
+      ctx.imageSmoothingEnabled = true
+      ctx.imageSmoothingQuality = 'high'
+      for (let up = y + h - 120 * k; up > y; up -= 39 * k) ctx.drawImage(vault, 0, 6.5 * one, vault.width, 39 * one, x, up - 39 * k, w, 39 * k + 0.1)
+      ctx.drawImage(vault, x, y + h - 120 * k, w, 120 * k)
+      ctx.restore()
+      gleam(ctx, '255, 170, 60', mid, y + h - 104 * k, 12 + Math.sin(t * 9))
+      fine(ctx, mid, base - 19 * k, () => drawSquirrel(ctx, 0, 0, Math.sin(t * 0.7) > 0 ? 1 : -1, Math.sin(t * 9) > 0 ? 'sitB' : 'sitA'))
+      for (let i = 0; i < 5; i++) if (Math.sin(t * 3 + i * 1.9) > 0.7) spark(ctx, x + 3 + noise(i + 3) * (w - 6), base - noise(i + 8) * 16)
+      return
+    }
     box(ctx, INK, x, y, w, h)
     for (let i = 0; i * 7 < h; i++) for (let k = 0; k * 11 < w + 11; k++) box(ctx, '#5a3422', x + Math.max(0, k * 11 - (i % 2) * 5), y + i * 7 + 0.8, Math.min(10, w - Math.max(0, k * 11 - (i % 2) * 5)), 6)
     disc(ctx, '#f0a52c', mid, y + 14 + Math.sin(t * 9) * 0.4, 3, 4)
@@ -535,9 +673,12 @@ export class OfficeScene extends Scene {
     const { ctx } = this
     this.spots.zegar = { x: x - 11, y: 16, w: 22, h: 27 }
     const swing = this.still ? 0 : Math.sin(t * 3.1) * 3
+    const box_ = !!own('biuro/zegar.png')
     line(ctx, INK, x - 0.4, 38, x + swing, 42, 0.8)
     disc(ctx, INK, x + swing, 42.4, 1.8)
     disc(ctx, GOLD[2], x + swing, 42.4, 1.3)
+    if (box_) stamp(ctx, 'biuro/zegar.png', x, 14, { px: 12 })
+    else {
     box(ctx, INK, x - 9, 23, 18, 16)
     box(ctx, '#a56c40', x - 8.6, 23.4, 17.2, 15.2)
     for (let i = 0; i < 8; i += PX) {
@@ -547,6 +688,7 @@ export class OfficeScene extends Scene {
     disc(ctx, INK, x, 31.4, 6.6)
     disc(ctx, '#fffaea', x, 31.4, 5.9)
     for (let i = 0; i < 12; i += 3) box(ctx, INK, x + Math.cos(i * 0.5236) * 5 - 0.4, 31.4 + Math.sin(i * 0.5236) * 5 - 0.4, 0.8, 0.8)
+    }
     const minute = (date.getMinutes() / 60) * Math.PI * 2 - Math.PI / 2
     const hour = (((date.getHours() % 12) + date.getMinutes() / 60) / 12) * Math.PI * 2 - Math.PI / 2
     line(ctx, INK, x - 0.4, 31, x + Math.cos(hour) * 2.8 - 0.4, 31 + Math.sin(hour) * 2.8, 0.8)
@@ -556,6 +698,7 @@ export class OfficeScene extends Scene {
     const full = date.getMinutes() === 0 && date.getSeconds() < 8
     if (calls < LAST || full) {
       const out = Math.abs(Math.sin((full ? t : calls) * 4)) * 5
+      if (stamp(ctx, 'biuro/kruk.png', x + out * 1.6, 20.4, { px: 5, py: 4.4 })) return
       box(ctx, INK, x - 2.4, 19, 4.8, 4)
       box(ctx, '#cc9558', x, 21, out + 1, 0.8)
       disc(ctx, INK, x + out, 20.4, 2.6)
@@ -570,6 +713,14 @@ export class OfficeScene extends Scene {
     const { ctx, mouse } = this
     const wink = this.age('portret', t) < 0.9
     const far = Math.max(1, Math.hypot(mouse.x - x, mouse.y - 32))
+    if (own('biuro/portret.png') && own('biuro/portret-oczy.png')) {
+      // Płótno ma wycięte oczodoły: za nimi ktoś stoi i patrzy
+      ctx.fillStyle = '#080404'
+      ctx.fillRect(x - 5, 28, 10, 5)
+      if (!wink) stamp(ctx, 'biuro/portret-oczy.png', x + ((mouse.x - x) / far) * 0.7, 16.5 + ((mouse.y - 31) / far) * 0.6, { px: 12 })
+      stamp(ctx, 'biuro/portret.png', x, 16.5, { px: 12 })
+      return
+    }
     for (const s of [-1, 1]) {
       if (wink && s > 0) {
         box(ctx, INK, x + 1, 32, 2.8, 0.8)
@@ -594,13 +745,23 @@ export class OfficeScene extends Scene {
     const gap = Math.min(9, (p.sw - 16) / EGGS.length)
     // Drewniana półka, żeby gruszki nie ginęły na tapecie
     const wide = (gap * EGGS.length) / 2 + 2
+    const table = own('biuro/biurko.png')
+    if (table) {
+      ctx.imageSmoothingEnabled = true
+      ctx.drawImage(table, 0, 0, table.width, table.height * (5 / 32), p.cx - wide - 1, y - 3.8, wide * 2 + 2, 8.4)
+    } else {
     box(ctx, INK, p.cx - wide - PX, y - 3.6, wide * 2 + 0.8, 8)
     box(ctx, '#7d4c2e', p.cx - wide, y - 3.2, wide * 2, 7.2)
     box(ctx, '#5a3422', p.cx - wide, y - 3.2, wide * 2, 0.8)
     box(ctx, '#cc9558', p.cx - wide, y + 3.2, wide * 2, 0.8)
+    }
     EGGS.forEach((egg, i) => {
       const x = Math.round((p.cx + (i - (EGGS.length - 1) / 2) * gap) / PX) * PX
       const has = this.found.has(egg)
+      if (stamp(ctx, `biuro/medal${has ? '' : '-pusty'}.png`, x, y, { px: 3, py: 4 })) {
+        if (has && Math.sin(t * 1.4 + i * 1.7) > 0.96) spark(ctx, x + 1.6, y - 2.4)
+        return
+      }
       disc(ctx, INK, x, y + 0.8, 2.4, 2.2)
       disc(ctx, INK, x, y - 1.2, 1.6, 1.8)
       disc(ctx, has ? GOLD[2] : '#a56c40', x, y + 0.8, 1.8, 1.6)
@@ -620,7 +781,8 @@ export class OfficeScene extends Scene {
     bulbs.forEach(([bx, by], i) => {
       const on = this.still || (i + Math.floor(t * 1.5)) % 3 > 0
       box(ctx, '#1f4a33', bx - 0.4, by - 1.6, 0.8, 1.2)
-      disc(ctx, INK, bx, by + 0.6, 1.7, 1.9)
+      if (sleek(ctx) && on) gleam(ctx, ['255, 110, 70', '255, 210, 110', '150, 220, 90', '110, 190, 240'][i % 4], bx, by + 0.6, 5)
+      if (!sleek(ctx)) disc(ctx, INK, bx, by + 0.6, 1.7, 1.9)
       disc(ctx, on ? ['#ff8f70', '#ffe391', '#a9d65c', '#8fd6f2'][i % 4] : ['#8f3029', '#c9761d', '#2f6b38', '#3a7fb8'][i % 4], bx, by + 0.6, 1.2, 1.4)
     })
   }
@@ -629,11 +791,12 @@ export class OfficeScene extends Scene {
     const { ctx, w, h } = this
     for (let i = 0; i < 12; i++) {
       const at = t * 0.9 + i * 0.52
-      ctxAlpha(ctx, 0.5, () => ellipse(ctx, PARTY[(i + Math.floor(t * 2)) % 5], w / 2 + Math.cos(at) * w * (0.2 + noise(i) * 0.3), i % 2 ? h - 20 + Math.sin(at * 1.3) * 12 : h * 0.4 + Math.sin(at * 1.3) * h * 0.35, 8, i % 2 ? 3 : 7))
+      ctxAlpha(ctx, sleek(ctx) ? 0.16 : 0.5, () => ellipse(ctx, PARTY[(i + Math.floor(t * 2)) % 5], w / 2 + Math.cos(at) * w * (0.2 + noise(i) * 0.3), i % 2 ? h - 20 + Math.sin(at * 1.3) * 12 : h * 0.4 + Math.sin(at * 1.3) * h * 0.35, 8, i % 2 ? 3 : 7))
     }
     const drop = Math.min(1, age * 1.5, (10 - age) * 1.5)
     const [bx, by] = [p.cx + 46, p.y + p.sh + 1 + drop * 14]
     line(ctx, INK, bx, p.y + p.sh + 4, bx, by - 6, 0.8)
+    if (stamp(ctx, 'biuro/kula.png', bx, by, { px: 8, py: 8 })) return
     disc(ctx, INK, bx, by, 7)
     disc(ctx, '#d9cdbb', bx, by, 6.4)
     for (let dy = -5; dy <= 5; dy += 2.4) for (let dx = -5; dx <= 5; dx += 2.4) if (dx * dx + dy * dy < 34) box(ctx, ['#fffaea', '#8fd6f2', '#ffb893', '#ffe391', '#a89a88'][Math.floor(noise(dx * 3 + dy * 7 + Math.floor(t * 6)) * 5)], bx + dx - 0.8, by + dy - 0.8, 2, 2)
@@ -642,6 +805,7 @@ export class OfficeScene extends Scene {
   private chair(x: number): void {
     const { ctx, h } = this
     const top = h - 58
+    if (stamp(ctx, 'biuro/krzeslo.png', x, top - 1, { px: 16 })) return
     for (const [color, grow] of [[INK, 0.8], [GOLD[2], 0], ['#8f3029', -1.6], ['#c94c3a', -2.4]] as const) {
       disc(ctx, color, x, top + 12, 14 + grow, 12 + grow)
       box(ctx, color, x - 14 - grow, top + 12, 28 + grow * 2, 18)
@@ -667,13 +831,14 @@ export class OfficeScene extends Scene {
         disc(ctx, on ? PARTY[i % 5] : '#c9761d', x - 15 + i * 3.8 + sway, top + 13 + Math.sin(i * 1.3) * 6, 0.9)
       }
     }
-    for (let dy = 0; dy < 12; dy += PX) {
+    if (!stamp(ctx, 'biuro/doniczka.png', x, h - 23 + up, { px: 12 })) for (let dy = 0; dy < 12; dy += PX) {
       box(ctx, INK, x - 11 + dy * 0.35, h - 22 + dy + up, 22 - dy * 0.7, PX)
       box(ctx, dy < 2.6 ? GOLD[2] : dy > 6 && dy < 7.4 ? '#fffaea' : '#3a7fb8', x - 10.2 + dy * 0.35, h - 22 + dy + up, 20.4 - dy * 0.7, PX)
     }
     if (xmas) {
       for (const [dx, wide, tall, color, bow] of [[13, 10, 8, '#76bd4a', '#c94c3a'], [21, 7, 5.6, '#ff8f70', '#fffaea']] as const) {
         const [gx, gy] = [x + dx, h - 6 - tall]
+        if (stamp(ctx, 'biuro/prezent.png', gx + wide / 2, h - 5.6, { px: 7, py: 13.4, kx: wide / 12 })) continue
         box(ctx, INK, gx - PX, gy - PX, wide + PX * 2, tall + PX * 2)
         box(ctx, color, gx, gy, wide, tall)
         box(ctx, bow, gx + wide / 2 - 0.8, gy, 1.6, tall)
@@ -742,6 +907,11 @@ export class OfficeScene extends Scene {
   private desk(t: number, p: ReturnType<OfficeScene['plan']>, lift: (seed: number, reach?: number) => number): void {
     const { ctx, mood } = this
     const { cx, half, desk: y } = p
+    const carved = own('biuro/biurko.png')
+    if (carved) {
+      softShadow(ctx, cx, y + 30, half * 1.12, 3.4)
+      stamp(ctx, 'biuro/biurko.png', cx, y - 1, { px: 72, kx: half / 72, ky: 1 })
+    } else {
     // Skrzynia biurka: boki z szufladami, środek z herbem
     box(ctx, INK, cx - half + 2.4, y + 3, half * 2 - 4.8, 24)
     box(ctx, '#7d4c2e', cx - half + 3.2, y + 4, half * 2 - 6.4, 22)
@@ -772,8 +942,11 @@ export class OfficeScene extends Scene {
     box(ctx, '#f6deb0', cx - half + PX, y - 0.2, half * 2 - 0.8, 0.8)
     box(ctx, GOLD[2], cx - half + PX, y + 3.2, half * 2 - 0.8, 0.8)
 
+    }
     // Komputer: widać jego plecy ze świecącą gruszką
     const [mx, my] = [cx + 8, y - 21]
+    if (stamp(ctx, 'biuro/monitor.png', mx - 1, y - 23)) gleam(ctx, '255, 130, 40', mx + 15, my + 7.5, mood.working ? 11 + Math.sin(t * 9) * 2 : 7)
+    else {
     box(ctx, INK, mx + 10, y - 5, 10, 4.5)
     box(ctx, '#d9cdbb', mx + 11, y - 5, 8, 3.5)
     box(ctx, INK, mx + 6, y - 2.4, 18, 2.4)
@@ -790,15 +963,23 @@ export class OfficeScene extends Scene {
       box(ctx, GOLD[3], mx + 22, my + 9, 6, 6)
       for (const dy of [10.6, 12.2]) box(ctx, '#a56c40', mx + 22.8, my + dy, 4, PX)
     }
+    }
     // Klawiatura
-    box(ctx, INK, cx - 19, y - 2.6, 24, 3)
-    for (let i = 0; i < 11; i++) {
+    if (!stamp(ctx, 'biuro/klawiatura.png', cx - 20, y - 3 + (mood.working && Math.sin(t * 40) > 0 ? 0.2 : 0))) box(ctx, INK, cx - 19, y - 2.6, 24, 3)
+    if (!own('biuro/klawiatura.png')) for (let i = 0; i < 11; i++) {
       const down = mood.working && Math.floor(t * 14) % 11 === i
       box(ctx, down ? GOLD[2] : '#fdf0d0', cx - 18 + i * 2, y - (down ? 1.6 : 2), 1.6, 1.6)
     }
     // Lampka
     const lx = cx - half + 9
     this.spots.lampa = { x: lx - 9, y: y - 22, w: 18, h: 22 }
+    const lamp = stamp(ctx, 'biuro/lampka.png', lx, y - 23.4, { px: 10 })
+    if (lamp) {
+      if (!this.dark) {
+        gleam(ctx, '255, 190, 100', lx, y - 12, 26 + Math.sin(t * 7) * 0.4, 20)
+        gleam(ctx, '255, 220, 150', lx, y - 13, 7, 4)
+      }
+    } else {
     if (!this.dark) ctxAlpha(ctx, 0.25, () => { for (let dy = 0; dy < 12; dy += PX) box(ctx, '#ffe391', lx - 7 - dy * 0.5, y - 13 + dy, 14 + dy, PX) })
     box(ctx, INK, lx - 5, y - 2.4, 10, 2.4)
     box(ctx, GOLD[1], lx - 4.4, y - 2, 8.8, 1.4)
@@ -808,6 +989,7 @@ export class OfficeScene extends Scene {
       box(ctx, dy < 1 ? '#a9d65c' : dy > 5.6 && !this.dark ? '#ffe391' : '#4a9640', lx - 3.4 - dy * 0.6, y - 20 + dy, 6.8 + dy * 1.2, PX)
     }
     line(ctx, GOLD[2], lx + 5, y - 13, lx + 5, y - 9, PX)
+    }
     // Stos listów rośnie razem ze skrzynką
     const pile = Math.max(1, Math.min(7, mood.letters))
     const px = cx - half + 25
@@ -817,6 +999,7 @@ export class OfficeScene extends Scene {
     const ux = cx + half - (half > 56 ? 22 : 12)
     const uy = y + lift(5)
     this.spots.kubek = { x: ux - 1, y: y - 12, w: 11, h: 12 }
+    if (!stamp(ctx, 'biuro/kubek.png', ux - 1, uy - 11.6)) {
     box(ctx, INK, ux - 0.4, uy - 8, 8, 8)
     box(ctx, INK, ux + 7, uy - 6.4, 3.2, 4.8)
     box(ctx, '#e6c48a', ux + 7.6, uy - 5.2, 1.2, 2.4)
@@ -824,7 +1007,9 @@ export class OfficeScene extends Scene {
     box(ctx, '#cdeffa', ux, uy - 7.6, 0.8, 7.2)
     disc(ctx, '#ffe391', ux + 3.8, uy - 3.4, 1.4, 1.2)
     disc(ctx, '#ffe391', ux + 3.8, uy - 4.8, 0.8, 1)
-    for (let i = 0; i < 3; i++) box(ctx, '#fffaea', ux + 3 + Math.sin(t * 2.5 + i) * 1.5, uy - 11 - i * 3, 0.8, 2)
+    }
+    if (sleek(ctx)) for (let i = 0; i < 3; i++) gleam(ctx, '150, 150, 150', ux + 4 + Math.sin(t * 2.5 + i) * 1.5, uy - 12 - i * 3, 2.4, 3)
+    else for (let i = 0; i < 3; i++) box(ctx, '#fffaea', ux + 3 + Math.sin(t * 2.5 + i) * 1.5, uy - 11 - i * 3, 0.8, 2)
     if (half <= 56) return
     // Gumowa kaczuszka i guzik, którego nie wolno naciskać
     const hop = this.age('kaczka', t)
@@ -835,6 +1020,7 @@ export class OfficeScene extends Scene {
     const gx = cx + half - 7
     const pressed = this.age('guzik', t) < 0.5
     this.spots.guzik = { x: gx - 6, y: y - 9, w: 12, h: 9 }
+    if (stamp(ctx, 'biuro/guzik.png', gx, y + 0.3, { px: 7, py: 9.9, ky: pressed ? 0.8 : 1, kx: 1 })) return
     disc(ctx, INK, gx, y - 3.6, 4.4, pressed ? 2.4 : 4.4)
     disc(ctx, '#c94c3a', gx, y - 3.6, 3.8, pressed ? 1.8 : 3.8)
     if (!pressed) box(ctx, '#ffb893', gx - 2, y - 6.4, 1.6, 0.8)
@@ -855,6 +1041,18 @@ export class OfficeScene extends Scene {
       }
       const [[x, y], [nx]] = [spot(at), spot(at + 0.01)]
       const s = nx < x ? -1 : 1
+      if (sleek(this.ctx)) {
+        // Papierowy samolot: dwa skrzydła, jedno w cieniu
+        for (const [color, tip] of [['#6d6454', 2.6], ['#b8a88a', -2.2]] as const) {
+          this.ctx.fillStyle = color
+          this.ctx.beginPath()
+          this.ctx.moveTo(x + s * 5, y)
+          this.ctx.lineTo(x - s * 4.5, y + tip)
+          this.ctx.lineTo(x - s * 3, y + 0.4)
+          this.ctx.fill()
+        }
+        continue
+      }
       for (let k = 0; k < 7; k += PX) {
         box(this.ctx, INK, x + s * (3.5 - k) - 0.4, y - k * 0.35 - PX, 0.8, k * 0.6 + 0.8)
         box(this.ctx, k % 2 > 1 ? '#cdeffa' : '#fffaea', x + s * (3.5 - k), y - k * 0.35, PX, k * 0.5 + PX)
@@ -876,8 +1074,11 @@ export class OfficeScene extends Scene {
       }
     }
     const [mx, my] = [p.cx + 23, p.desk - 11.5]
-    disc(ctx, '#ffe391', mx, my, 3.4, 3)
-    disc(ctx, '#ffe391', mx, my - 3, 2, 2.4)
+    if (sleek(ctx)) gleam(ctx, '255, 130, 40', mx, my - 1.5, 13)
+    else {
+      disc(ctx, '#ffe391', mx, my, 3.4, 3)
+      disc(ctx, '#ffe391', mx, my - 3, 2, 2.4)
+    }
     if (this.landed >= 0 || this.still) fine(ctx, p.cx - 16, h - 30, () => drawHalo(ctx, 0, -42.5 + Math.sin(t * 1.7) * 0.6, t * 1.6))
     for (let i = 0; i < 9; i++) {
       const [x, y] = [p.cx + Math.sin(t * 0.3 + i * 2.1) * w * 0.4, h - 34 + Math.sin(t * 0.7 + i) * 20]
@@ -908,6 +1109,7 @@ function spark(ctx: Ctx, x: number, y: number): void {
 
 /** Gumowa kaczuszka. x: środek, y: ziemia. */
 function duck(ctx: Ctx, x: number, y: number, s: number): void {
+  if (stamp(ctx, 'biuro/kaczka.png', x, y, { px: 6, py: 11.6, kx: s })) return
   const edge = s > 2 ? 1 : 0.5
   for (const [color, grow] of [[INK, edge], [GOLD[2], 0]] as const) {
     disc(ctx, color, x - 0.6 * s, y - 2.6 * s, 3.8 * s + grow, 2.4 * s + grow)
@@ -922,6 +1124,7 @@ function duck(ctx: Ctx, x: number, y: number, s: number): void {
 }
 
 function hat(ctx: Ctx, x: number, y: number): void {
+  if (stamp(ctx, 'biuro/czapka.png', x, y + 3.5, { px: 8, py: 15, kx: 0.95 })) return
   for (const [color, grow] of [[INK, 0.5], ['#c94c3a', 0]] as const) for (let i = 0; i < 9; i += 0.5) box(ctx, color, x - 5.5 + i * 0.75 - grow, y - i - grow, 11 - i * 1.05 + grow * 2, 0.5 + grow * 2)
   box(ctx, INK, x - 7, y - 0.5, 14, 4)
   box(ctx, '#fffaea', x - 6.5, y, 13, 3)
@@ -930,6 +1133,7 @@ function hat(ctx: Ctx, x: number, y: number): void {
 }
 
 function crown(ctx: Ctx, x: number, y: number): void {
+  if (stamp(ctx, 'biuro/korona.png', x, y + 3.5, { px: 8, py: 11 })) return
   box(ctx, INK, x - 6.5, y - 1.5, 13, 5)
   for (const dx of [-5, 0, 5]) {
     for (let i = 0; i < 5; i += 0.5) box(ctx, INK, x + dx - 2.5 + i * 0.4, y - 1 - i, 5 - i * 0.8, 0.5)
@@ -942,6 +1146,7 @@ function crown(ctx: Ctx, x: number, y: number): void {
 }
 
 function letter(ctx: Ctx, x: number, y: number): void {
+  if (stamp(ctx, 'biuro/list.png', x, y, { px: 7, py: 4.6, kx: 0.95 })) return
   box(ctx, INK, x - 6, y - 4, 12, 7.5)
   box(ctx, '#fffaea', x - 5.6, y - 3.6, 11.2, 6.7)
   for (let i = 0; i < 5.5; i += PX) for (const side of [-1, 1]) box(ctx, '#cc9558', x + side * (5.5 - i) - (side > 0 ? 0.5 : 0), y - 3.5 + i * 0.6, PX, PX)

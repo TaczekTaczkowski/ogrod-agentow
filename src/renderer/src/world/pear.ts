@@ -1,5 +1,8 @@
+import { pearFile } from '../../../shared/packs'
 import type { AgentId } from '../../../shared/types'
 import { blit, box, disc, INK, layer, line, mix, outlined, snap, type Ctx, FINE } from './pixel'
+import { exact, nearest } from './palette'
+import { remember, skin as worn } from './skin'
 
 /** Gruszki z ogrodu i bożek z pulpitu. */
 export type PearId = AgentId | 'bozek'
@@ -36,6 +39,8 @@ export interface Pose {
   look?: number
   mouth?: 'smile' | 'open' | 'sad'
   flip?: boolean
+  /** Dokąd patrzą gałki oczne z paczki, od -1 do 1. */
+  gaze?: [number, number]
   /** Siedzi na brzegu: nogi zwisają przed nim i się bujają. */
   dangle?: boolean
 }
@@ -128,20 +133,30 @@ const OUTFIT: Record<PearId, (c: Ctx) => void> = {
   }
 }
 
+/** Kolor skóry i sposób, w jaki trafia na ekran. Do gotowego ciała z paczki ręce muszą pasować bez podmiany palety. */
+export function skinOf(id: PearId): { skin: string; dye: (color: string) => string } {
+  const own = worn()?.pears[id]?.color
+  // Domyślny kolor wpisany w paczce to nadal domyślny kolor.
+  const custom = own && own !== SKIN[id]
+  const drawn = worn()?.images[pearFile(id, 'cialo.png')]
+  return { skin: own ?? SKIN[id], dye: custom ? exact : drawn ? (color) => exact(nearest(color)) : (color) => color }
+}
+
 interface Art {
   body: HTMLCanvasElement
   boot: HTMLCanvasElement
-  skin: string
-  edge: string
+  /** Ręka: obrys, skóra i połysk dłoni. */
+  arm: [string, string, string]
 }
-const arts = new Map<PearId, Art>()
+const arts = remember<PearId, Art>()
 
-function build(id: PearId): Art {
+export function pearArt(id: PearId): Art {
   let art = arts.get(id)
   if (art) return art
-  const skin = SKIN[id]
-  const tone = (light: number) => (light >= 0 ? mix(skin, '#fff6e0', light) : mix(skin, '#5a3422', -light))
-  const edge = mix(skin, '#3a2117', 0.85)
+  const { skin, dye } = skinOf(id)
+  const images = worn()?.images
+  const tone = (light: number) => dye(light >= 0 ? mix(skin, '#fff6e0', light) : mix(skin, '#5a3422', -light))
+  const edge = dye(mix(skin, '#3a2117', 0.85))
   const c = layer(WIDTH + PAD * 2, HEIGHT + PAD * 2, FINE)
   c.translate(PAD, PAD)
   // Ogonek i listek
@@ -178,23 +193,27 @@ function build(id: PearId): Art {
   box(b, mix(BOOT[id], '#ffffff', 0.4), 2.5, 3, 4.5, 0.5)
   disc(b, mix(BOOT[id], '#ffffff', 0.35), 6, 5, 1.2, 0.6)
   box(b, mix(BOOT[id], INK, 0.55), 1.5, 7.2, 7, 0.8)
-  art = { body: outlined(c, edge, 1), boot: outlined(b, mix(BOOT[id], INK, 0.8), 1), skin, edge }
+  art = {
+    body: images?.[pearFile(id, 'cialo.png')] ?? outlined(c, edge, 1),
+    boot: images?.[pearFile(id, 'but.png')] ?? outlined(b, mix(BOOT[id], INK, 0.8), 1),
+    arm: [edge, tone(-0.08), tone(0.35)]
+  }
   arts.set(id, art)
   return art
 }
 
 /** Rączka zakończona dłonią, z obrysem. */
 function arm(ctx: Ctx, art: Art, x0: number, y0: number, x1: number, y1: number): void {
-  for (const [color, r] of [[art.edge, 2.5], [mix(art.skin, '#5a3422', 0.08), 1.5]] as const) {
+  for (const [color, r] of [[art.arm[0], 2.5], [art.arm[1], 1.5]] as const) {
     for (let i = 0; i <= 14; i++) disc(ctx, color, x0 + ((x1 - x0) * i) / 14, y0 + ((y1 - y0) * i) / 14 + Math.sin((i / 14) * Math.PI) * 0.8, r)
     disc(ctx, color, x1, y1, r + 0.4)
   }
-  disc(ctx, mix(art.skin, '#fff6e0', 0.35), x1 - 0.5, y1 - 0.5, 0.8)
+  disc(ctx, art.arm[2], x1 - 0.5, y1 - 0.5, 0.8)
 }
 
 function paint(ctx: Ctx, id: PearId, pose: Pose): void {
-  const art = build(id)
-  const { bob = 0, left = 0, right = 0, eyes = 'open', look = 0, mouth = 'smile', dangle = false } = pose
+  const art = pearArt(id)
+  const { bob = 0, left = 0, right = 0, dangle = false } = pose
   const boots = () => {
     if (dangle) {
       blit(ctx, art.boot, 11.5 - left * 0.5, 31 - Math.abs(left) * 0.5)
@@ -208,15 +227,30 @@ function paint(ctx: Ctx, id: PearId, pose: Pose): void {
   const front = dangle || bob >= 3
   if (!front) boots()
   const b = snap(bob)
-  arm(ctx, art, 12, 24 + b, 7.5, 28.5 + b + (dangle ? 0 : (left - right) * 0.7))
-  blit(ctx, art.body, -PAD, b - PAD)
+  const images = worn()?.images
+  const [near, far] = [images?.[pearFile(id, 'reka-prawa.png')], images?.[pearFile(id, 'reka-lewa.png')]]
+  const swing = dangle ? 0 : (left - right) * 0.7
+  if (far) blit(ctx, far, -PAD, b - PAD + swing)
+  else arm(ctx, art, 12, 24 + b, 7.5, 28.5 + b + swing)
+  const eyeballs = images?.[pearFile(id, 'oczy.png')]
+  const [gx, gy] = pose.gaze ?? [pose.look ?? 0, 0]
+  if (eyeballs) blit(ctx, eyeballs, -PAD + gx * (pose.flip ? -1 : 1), b - PAD + gy * 0.7)
+  const mien = pose.mouth === 'open' ? 'cialo-krzyk.png' : pose.eyes === 'closed' || pose.eyes === 'happy' ? 'cialo-mrugniecie.png' : 'cialo.png'
+  blit(ctx, images?.[pearFile(id, mien)] ?? art.body, -PAD, b - PAD)
   if (front) boots()
-  arm(ctx, art, 32, 25 + b, 37.5, 28 + b)
+  if (near) blit(ctx, near, -PAD, b - PAD)
+  else arm(ctx, art, 32, 25 + b, 37.5, 28 + b)
 
-  const y = 22 + b
+  const own = worn()?.pears[id]
+  if (own?.face !== false) face(ctx, id, pose, own?.faceX ?? 0, b + (own?.faceY ?? 0))
+}
+
+function face(ctx: Ctx, id: PearId, { eyes = 'open', look = 0, mouth = 'smile' }: Pose, dx: number, dy: number): void {
+  const mid = MID + dx
+  const y = 22 + dy
   for (const side of [-1, 1]) {
-    const x = MID + side * 4.5 + look
-    disc(ctx, id === 'klapsa' ? '#ef6a50' : '#ff8f70', MID + side * 8 + look * 0.5, y + 4, 1.8, 1.1)
+    const x = mid + side * 4.5 + look
+    disc(ctx, id === 'klapsa' ? '#ef6a50' : '#ff8f70', mid + side * 8 + look * 0.5, y + 4, 1.8, 1.1)
     if (eyes === 'closed') {
       box(ctx, INK, x - 1.5, y + 0.5, 3, 0.5)
       box(ctx, INK, x - 2, y, 0.5, 0.5)
@@ -240,8 +274,8 @@ function paint(ctx: Ctx, id: PearId, pose: Pose): void {
       }
     }
   }
-  if (id === 'konferencja') box(ctx, INK, MID + look - 1, y - 0.5, 2, 0.5)
-  const [mx, my] = [MID + look, y + 4]
+  if (id === 'konferencja') box(ctx, INK, mid + look - 1, y - 0.5, 2, 0.5)
+  const [mx, my] = [mid + look, y + 4]
   if (mouth === 'open') {
     disc(ctx, INK, mx, my + 0.5, 1.8, 1.7)
     disc(ctx, '#ff7d92', mx, my + 1.2, 1, 0.6)

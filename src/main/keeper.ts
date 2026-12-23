@@ -34,7 +34,8 @@ import {
   LOOK,
   type Ask,
   type Layout,
-  type Talk
+  type Talk,
+  type World
 } from '../shared/types.ts'
 import { Agent, type QueryFn, type Picture } from './agent.ts'
 import { Git } from './git.ts'
@@ -42,12 +43,15 @@ import { Friendly, listOffers, searchRepos } from './github.ts'
 import { godTools, HEAVEN } from './heaven.ts'
 import { Library, type SavedSkill } from './library.ts'
 import { Journal } from './journal.ts'
+import { Memory } from './memory.ts'
 import { fetchLimits } from './limits.ts'
 import { fetchServices, judgeOffice, officeTools, waitForServices, type Services } from './office.ts'
 import { GOD_MODE_RULES } from './personas.ts'
 import { Slots } from './slots.ts'
+import { STUDIO_NOTE, STUDIO_OTHERS } from './studio.ts'
 import { guess, sortSkill, type Sorted } from './sorter.ts'
 import { treeTools } from './tree.ts'
+import { isSite } from './vercel.ts'
 
 const MAX_WORKING = 2
 /** Tyle razy Gruszko BÓG może sam wrócić do ogrodu po jednej wiadomości użytkownika. Chroni limit planu. */
@@ -81,6 +85,10 @@ interface Saved {
   removed: string[]
   planted: boolean
   brains: Record<AgentId, Brain>
+  /** Opublikowane strony: folder i adres. */
+  sites: Record<string, string>
+  /** Foldery z grami na Roblox. */
+  roblox: string[]
   /** Projekty z folderu głównego, które użytkownik zdjął z planety. */
   hidden: string[]
   godMode: GodMode
@@ -124,6 +132,10 @@ interface KeeperOptions {
   home: string
   /** Plik, do którego dopisujemy wszystkie rozmowy. */
   journal?: string
+  /** Folder z pamięcią postaci. */
+  memory?: string
+  /** Czy SDK ma jeszcze zapis tej rozmowy. */
+  hasSession?: (id: string) => Promise<boolean>
   /** Folder, w którym leżą projekty. Każdy podfolder to ogród. */
   root: string
   onChange: () => void
@@ -167,23 +179,54 @@ export class Keeper {
   private lookKey: string | null = null
   private talk: Talk | null = null
   private readonly journal: Journal | null
+  private readonly memory: Memory | null
   private readonly options: KeeperOptions
 
   constructor(options: KeeperOptions) {
     this.options = options
     this.journal = options.journal ? new Journal(options.journal) : null
+    this.memory = options.memory ? new Memory(options.memory) : null
     this.saved = this.load()
     this.library = new Library(options.skillbox, options.galaxy, this.saved.added, this.saved.removed)
     this.git = new Git(options.env)
+    this.scanRoot()
+    this.recoverTalks()
     this.god = this.createGod()
     this.bozek = this.createBozek()
-    this.scanRoot()
+    this.wakeMemories()
     // Od razu po starcie jesteśmy w ogrodzie, a nie na ekranie wyboru.
     this.saved.active ??= this.saved.gardens[0]?.path ?? null
   }
 
+  /** Rozmowy sprzed wersji z pamięcią odzyskujemy raz, z pliku rozmów. */
+  private recoverTalks(): void {
+    if (!this.memory?.fresh || !this.options.journal) return
+    this.memory.recover(this.options.journal, (place, who) => {
+      if (place === 'Niebo' && who === GOD_NAME) return { garden: this.options.root, id: GOD_ID }
+      const id = ([TREE_ID, ...AGENT_IDS] as const).find((other) => AGENT_NAMES[other] === who)
+      const gardens = this.saved.gardens.filter(({ path }) => place === `Ogród ${basename(path)}`)
+      return id && gardens.length === 1 ? { garden: gardens[0].path, id } : null
+    })
+  }
+
+  /** Drzewa i Gruszko BÓG dowiadują się, co przerwało zamknięcie aplikacji. */
+  private wakeMemories(): void {
+    for (const { path } of this.saved.gardens) {
+      const garden = this.garden(path)
+      const pears = AGENT_IDS.filter((id) => garden[id].interrupted)
+      if (pears.length) garden[TREE_ID].remind(`Zamknięcie aplikacji przerwało pracę: ${pears.map((id) => AGENT_NAMES[id]).join(', ')}.`)
+      if (Object.values(garden).some((agent) => agent.interrupted?.divine)) this.god.remind(`Zamknięcie aplikacji przerwało Twój rozkaz w ogrodzie ${this.gardenInfo(path).name}.`)
+    }
+  }
+
+  private remembers(garden: string, id: ActorId) {
+    const { memory } = this
+    if (!memory) return {}
+    return { memory: { load: () => memory.load(garden, id), save: (what: Parameters<Memory['save']>[2]) => memory.save(garden, id, what), hasSession: this.options.hasSession ?? (async () => true) } }
+  }
+
   getState(): AppState {
-    const active = this.saved.active ? this.gardens.get(this.saved.active) : undefined
+    const active = this.saved.active ? this.garden(this.saved.active) : undefined
     return {
       root: this.options.root,
       gardens: this.saved.gardens.map(({ path, theme }) => {
@@ -194,7 +237,9 @@ export class Keeper {
           name: basename(path) || path,
           working: states.filter((state) => state.status !== 'idle').length,
           asks: states.reduce((sum, state) => sum + state.asks.length, 0),
-          mission: this.missions.has(path)
+          mission: this.missions.has(path),
+          world: this.world(path),
+          site: this.site(path)
         }
       }),
       active: this.saved.active,
@@ -244,20 +289,31 @@ export class Keeper {
     }
     const found = names.map((name) => join(root, name))
     const before = this.saved.gardens.map((garden) => garden.path).join('|')
-    const gone = this.saved.gardens.filter(({ path }) => dirname(path) === root && !found.includes(path) && !this.gardens.has(path))
+    const gone = this.saved.gardens.filter(({ path }) => dirname(path) === root && !found.includes(path) && !this.busy(path))
+    for (const { path } of gone) {
+      for (const agent of Object.values(this.gardens.get(path) ?? {})) agent.dispose()
+      this.gardens.delete(path)
+    }
     this.saved.gardens = this.saved.gardens.filter((garden) => !gone.includes(garden))
     for (const path of found) if (!this.saved.hidden.includes(path)) this.register(path)
     if (!this.saved.gardens.some((garden) => garden.path === this.saved.active)) this.saved.active = null
     if (before !== this.saved.gardens.map((garden) => garden.path).join('|')) this.save()
   }
 
+  private busy(path: string): boolean {
+    return Object.values(this.gardens.get(path) ?? {}).some((agent) => agent.getState().status !== 'idle')
+  }
+
   /** Zakłada w folderze z projektami nowy folder albo otwiera istniejący. */
-  createGarden(input: string): void {
+  createGarden(input: string, world: World = 'zwykly'): void {
     const name = input.trim()
     if (!name || name.length > 60 || /[<>:"/\\|?*\u0000-\u001f]/.test(name) || /^[.$]|[. ]$/.test(name)) {
       throw new Friendly('Nazwa może mieć litery, cyfry, spacje i myślniki, najwyżej 60 znaków.')
     }
     if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name)) throw new Friendly('Windows nie pozwala na taką nazwę folderu.')
+    const taken = this.saved.gardens.find(({ path }) => path.toLowerCase() === join(this.options.root, name).toLowerCase())
+    if (taken) this.sameWorld(taken.path, world)
+    if (!existsSync(join(this.options.root, name))) this.memory?.forget(join(this.options.root, name))
     try {
       mkdirSync(join(this.options.root, name), { recursive: true })
     } catch {
@@ -265,10 +321,30 @@ export class Keeper {
     }
     // Windows nie odróżnia wielkości liter, więc bierzemy nazwę taką, jaka jest na dysku.
     const actual = readdirSync(this.options.root).find((other) => other.toLowerCase() === name.toLowerCase()) ?? name
-    this.addGarden(join(this.options.root, actual))
+    this.addGarden(join(this.options.root, actual), world)
   }
 
-  addGarden(path: string): void {
+  site(path: string): string | null {
+    return Object.hasOwn(this.saved.sites, path) ? this.saved.sites[path] : null
+  }
+
+  setSite(path: string, link: string): void {
+    this.saved.sites = { ...this.saved.sites, [path]: link }
+    this.save()
+  }
+
+  private world(path: string): World {
+    return this.saved.roblox.includes(path) ? 'roblox' : 'zwykly'
+  }
+
+  /** Istniejący ogród nie przeskakuje sam na drugą planetę. */
+  private sameWorld(path: string, world: World): void {
+    if (this.world(path) !== world) throw new Friendly(`Ogród „${basename(path)}” już rośnie na drugiej planecie. Wybierz inną nazwę albo najpierw usuń go z tamtej planety.`)
+  }
+
+  addGarden(path: string, world: World = 'zwykly'): void {
+    if (this.saved.gardens.some((garden) => garden.path === path)) this.sameWorld(path, world)
+    this.saved.roblox = [...this.saved.roblox.filter((other) => other !== path), ...(world === 'roblox' ? [path] : [])]
     this.saved.hidden = this.saved.hidden.filter((other) => other !== path)
     this.register(path)
     this.selectGarden(path)
@@ -407,7 +483,7 @@ export class Keeper {
       return { gruszka: id, robi: STATUS_NAMES[status], w_kolejce: backlog, ...this.saved.brains[id], wlaczone_skille: this.saved.skills[id], ostatnia_odpowiedz: last ?? null }
     })
     const shed = this.library.skills.map(({ id, name, about }) => ({ id, nazwa: name, opis: about }))
-    return JSON.stringify({ gruszki: agents, szopa: shed })
+    return JSON.stringify({ rodzaj: this.world(path) === 'roblox' ? 'gra na Roblox' : 'zwykły projekt', gruszki: agents, szopa: shed })
   }
 
   plant(): void {
@@ -468,6 +544,7 @@ export class Keeper {
     }
     return new Agent({
       ...this.shared(),
+      ...this.remembers(folder, id),
       onMessage: (message) => this.journal?.add(`Ogród ${this.gardenInfo(folder).name}`, AGENT_NAMES[id], message),
       id,
       folder,
@@ -479,6 +556,7 @@ export class Keeper {
       skills: () => (id === TREE_ID ? [] : this.saved.skills[id].map((skill) => this.library.qualified(skill))),
       skillName: (used) => this.library.skills.find((skill) => used === skill.id || used === this.library.qualified(skill.id))?.name,
       ...(id === TREE_ID && { tools: () => treeTools(treeActions) }),
+      studio: () => (this.world(folder) !== 'roblox' ? null : id === 'klapsa' ? { tools: true, note: STUDIO_NOTE } : { tools: false, note: STUDIO_OTHERS }),
       onChange,
       onAsk: (_question, ask) => {
         const agent = this.gardens.get(folder)?.[id]
@@ -853,9 +931,9 @@ export class Keeper {
   }
 
   /** Połowa zmiany nie powinna trafić do commita. */
-  private calm(path: string): string {
+  calm(path: string): string {
     if (!this.saved.gardens.some((garden) => garden.path === path)) throw new Friendly('Nie ma takiego ogrodu.')
-    if (Object.values(this.gardens.get(path) ?? {}).some((agent) => agent.getState().status !== 'idle')) throw new Friendly('W tym ogrodzie ktoś jeszcze pracuje. Poczekaj, aż skończy.')
+    if (this.busy(path)) throw new Friendly('W tym ogrodzie ktoś jeszcze pracuje. Poczekaj, aż skończy.')
     return path
   }
 
@@ -888,13 +966,12 @@ export class Keeper {
     const git = await this.readGit()
     return JSON.stringify(
       git.map(({ path, name, repo, branch, changes, ahead, remote, error }) => {
-        const agents = this.gardens.get(path)
-        const team = Object.entries(agents ?? {}).map(([id, agent]) => {
+        const team = Object.entries(this.garden(path)).map(([id, agent]) => {
           const { status, messages } = agent.getState()
           const last = messages.filter((message) => message.from === 'agent' && message.text).at(-1)?.text.slice(0, 500)
           return { id, robi: STATUS_NAMES[status], ostatnia_odpowiedz: last ?? null }
         })
-        return { ogrod: name, folder: path, wykonuje_rozkaz: this.missions.has(path), zespol: team, git: repo ? { galaz: branch, zmienione_pliki: changes, commity_do_wyslania: ahead, github: remote, blad: error } : null }
+        return { ogrod: name, rodzaj: this.world(path) === 'roblox' ? 'gra na Roblox' : 'zwykły projekt', strona: this.site(path), folder: path, wykonuje_rozkaz: this.missions.has(path), zespol: team, git: repo ? { galaz: branch, zmienione_pliki: changes, commity_do_wyslania: ahead, github: remote, blad: error } : null }
       })
     )
   }
@@ -927,6 +1004,7 @@ export class Keeper {
     }
     return new Agent({
       ...this.shared(),
+      ...this.remembers(root, GOD_ID),
       skipQueue: () => this.petitions.size > 0,
       onMessage: (message) => this.journal?.add('Niebo', GOD_NAME, message),
       id: GOD_ID,
@@ -1002,7 +1080,7 @@ export class Keeper {
   private load(): Saved {
     const fresh: Saved = {
       gardens: [], active: null, owned: forEachAgent(defaultSkills), skills: forEachAgent(defaultSkills), added: [], removed: [], planted: false,
-      brains: forEachAgent((id) => DEFAULT_BRAIN[id]), hidden: [], godMode: 'narada', autoAllow: false, helper: true, ignored: [],
+      brains: forEachAgent((id) => DEFAULT_BRAIN[id]), hidden: [], sites: {}, roblox: [], godMode: 'narada', autoAllow: false, helper: true, ignored: [],
       layout: cleanLayout(null), talkSize: { width: 640, height: 760 }
     }
     if (!existsSync(this.options.file)) return fresh
@@ -1028,6 +1106,8 @@ export class Keeper {
           const brain = data.brains?.[id]
           return brain && MODELS.includes(brain.model) && EFFORTS.includes(brain.effort) ? brain : DEFAULT_BRAIN[id]
         }),
+        sites: Object.fromEntries(Object.entries(data.sites ?? {}).filter(([, link]) => isSite(link))),
+        roblox: (data.roblox ?? []).filter((path) => typeof path === 'string'),
         hidden: (data.hidden ?? []).filter((path) => typeof path === 'string'),
         godMode: GOD_MODES.find((mode) => mode === data.godMode) ?? 'narada',
         autoAllow: data.autoAllow === true,

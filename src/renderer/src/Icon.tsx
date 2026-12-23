@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import { EFFORT_NAMES, EFFORTS, modelName, type ActorId, type AgentState } from '../../shared/types'
 import { bust, BUST } from './world/bust'
 import { GRID } from './world/pixel'
+import { guiLink } from './world/dress'
+import { useSkin } from './world/skin'
 
 const COLORS: Record<string, string> = {
   k: '#3a2117', d: '#7d4c2e', n: '#a56c40', l: '#cc9558',
@@ -22,6 +24,7 @@ const ICONS = {
   detach: ['....kkkkkkkk', '....kwwwwwwk', '....kwkkkkwk', '....kwwwkkwk', 'kkkkkwwkwkwk', 'kwwwkwkwwkwk', 'kwwwkkwwwwwk', 'kwwwkkkkkkkk', 'kwwwwwwwk...', 'kwwwwwwwk...', 'klllllllk...', 'kkkkkkkkk...'],
   less: ['xxxxxxxx', 'xxxxxxxx'],
   trash: ['....kkkk....', '.kkkkeekkkk.', 'keeeeeeeerrk', 'kkkkkkkkkkkk', '.keerrrrrrk.', '.kekrkrkrrk.', '.kekrkrkrrk.', '.kekrkrkrrk.', '.kekrkrkrrk.', '.keerrrrrrk.', '..kkkkkkkk..'],
+  brush: ['.........kkk.', '........kwllk', '.......kwllnk', '......kwllnk.', '.....kwllnk..', '....kkllnk...', '...kbakkk....', '..kbbaak.....', '.kcbbak......', 'kcbbak.......', 'kbakk........', 'kkk..........'],
   person: ['....kkkkk....', '...kwwyyyk...', '..kwyyyyyhk..', '..kwyyyyyhk..', '..kyyyyyyhk..', '...kyyyhhk...', '..kkkkkkkkk..', '.kcbbbbbbbak.', 'kcbbbbbbbbbak', 'kcbbbbbbbbbak', 'kbbbbbbbbbaak', 'kkkkkkkkkkkkk'],
   bell: ['......kk......', '.....kyyk.....', '....kwyyhk....', '...kwyyyyhk...', '..kwyyyyyyhk..', '..kwyyyyyyhk..', '..kwyyyyyyhk..', '..kwyyyyyyhk..', '.kwyyyyyyyyhk.', 'kwyyyyyyyyyyhk', 'khhhhhhhhhhook', 'kkkkkkkkkkkkkk', '.....kyok.....', '......kk......'],
   back: ['.....kkk.....', '....krrrk....', '...kerrrrk...', '..kerrrrrrk..', '.kerrrrrrrrk.', 'kkkkkkkkkkkkk', '.kwwwwwwwwlk.', '.kwwkkkwwwlk.', '.kwwkdkwwwlk.', '.kwwkdkwwwlk.', '.kkkkkkkkkkk.'],
@@ -33,8 +36,11 @@ const ICONS = {
 }
 
 export function Icon({ name }: { name: keyof typeof ICONS }) {
+  useSkin()
   const rows = ICONS[name]
   const wide = Math.max(...rows.map((row) => row.length))
+  const own = guiLink(`ikony/${name}`)
+  if (own) return <img className="icon" src={own} width={wide * GRID} height={rows.length * GRID} alt="" draggable={false} />
   return (
     <svg className="icon" width={wide * GRID} height={rows.length * GRID} viewBox={`0 0 ${wide} ${rows.length}`} shapeRendering="crispEdges" aria-hidden="true">
       {rows.flatMap((row, y) => [...row].map((char, x) => COLORS[char] && <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={COLORS[char]} />))}
@@ -48,20 +54,22 @@ export function portraitOf(id: ActorId, theme: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = BUST.big * 4
   const ctx = canvas.getContext('2d')!
-  ctx.imageSmoothingEnabled = false
+  ctx.imageSmoothingEnabled = image.width > BUST.big
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
   return canvas
 }
 
 /** Portret postaci: do czatu, przycisków i powiadomień. */
 export function Portrait({ id, theme, size }: { id: ActorId; theme: number; size: keyof typeof BUST }) {
+  const skin = useSkin()
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const image = bust(id, theme, BUST[size])
     const canvas = ref.current!
-    canvas.width = canvas.height = BUST[size]
+    canvas.width = canvas.height = image.width
+    canvas.style.imageRendering = image.width > BUST[size] ? 'auto' : ''
     canvas.getContext('2d')!.drawImage(image, 0, 0)
-  }, [id, theme, size])
+  }, [id, theme, size, skin])
   return <canvas ref={ref} className="portrait" style={{ width: BUST[size] * GRID, height: BUST[size] * GRID }} aria-hidden="true" />
 }
 
