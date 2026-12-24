@@ -162,7 +162,7 @@ const keeper = new Keeper({
 })
 
 /** Paczki grafik. Każde otwarte okno od razu zakłada nową. */
-const packs = new Packs(join(app.getPath('userData'), 'paczki'), join(app.getPath('userData'), 'paczka.json'), (pack) => {
+const packs = new Packs(join(app.getPath('userData'), 'paczki'), join(import.meta.dirname, '../../paczki'), join(app.getPath('userData'), 'paczka.json'), (pack) => {
   for (const window of [win, pal.window, office, talk, look.window]) if (window && !window.isDestroyed()) window.webContents.send('packs:worn', pack)
 })
 
@@ -321,6 +321,7 @@ handle('god:mode', (value) => {
 })
 // Tylko główne okno: żadna lista uprawnień innych okien tego nie zawiera.
 handle('auto:set', (on) => keeper.setAutoAllow(on === true))
+handle('usage:set', (rules) => keeper.setUsage(rules && typeof rules === 'object' ? rules : {}))
 handle('git:read', () => keeper.readGit())
 handle('git:commit', (path, message) => attempt(() => keeper.commit(text(path), text(message))))
 handle('git:push', (path) => attempt(() => keeper.push(text(path))))
@@ -693,7 +694,9 @@ void app.whenReady().then(() => {
   let minutes = 0
   setInterval(() => {
     const due = ++minutes % 10 === 0 || keeper.getState().limitsStatus === 'unavailable'
-    if (due && win?.isVisible() && !win.isMinimized()) void keeper.refreshLimits()
+    // W czasie pracy częściej i także w tle, żeby przerwa przyszła w porę.
+    const working = minutes % 3 === 0 && keeper.watching
+    if (working || (due && win?.isVisible() && !win.isMinimized())) void keeper.refreshLimits()
   }, 60_000)
 })
 

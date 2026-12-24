@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { TREE_ID, type AgentId, type AgentState, type AppState, type SpeakerId } from '../../shared/types'
 import { JESION, type AgentCard } from './data'
 import { chatter, DISHES, guests, lines, PAUSE, type Feast } from './Feast'
 import { brainNote } from './Icon'
 import { seats } from './world/feast'
-import { layout, World } from './world/world'
+import { area, layout, World } from './world/world'
 import { grid, SCALE } from './world/pixel'
 import { skin, useSkin } from './world/skin'
 
@@ -37,7 +37,7 @@ interface Speech {
 
 /** Samo imię. Kropka pojawia się, gdy coś się dzieje, a reszta jest w podpowiedzi. */
 function Tag({ name, agent, working }: { name: string; agent: AgentState; working: string }) {
-  const status = agent.status === 'working' ? working : STATUS[agent.status]
+  const status = agent.paused ? 'Ma przerwę' : agent.status === 'working' ? working : STATUS[agent.status]
   return (
     <span className="pb tag" title={`${name}: ${status}. ${brainNote(agent)}`}>
       <span className="tag-name">
@@ -161,6 +161,7 @@ export function Garden({ state, agents, selected, theme, command, gift, feast, o
     return () => clearTimeout(timer)
   }, [speech])
 
+  useSkin() // paczka zmienia wymiary gruszek
   const spots = layout(size.width, size.height)
   const chairs = seats(size.width / SCALE, size.height / SCALE, state.planted)
   for (const id of atTable) spots[id] = chairs[id]
@@ -194,7 +195,7 @@ export function Garden({ state, agents, selected, theme, command, gift, feast, o
   const bubbleAt = (who: Speech['who']) => {
     const spot = who === 'gosc' ? chairs.gosc : spots[who]
     const x = who === TREE_ID ? spot.x : spot.x + 24
-    const y = who === TREE_ID ? spot.y - 47 : spot.y + (who !== 'gosc' && atTable.includes(who) ? -2 : 5)
+    const y = who === TREE_ID ? spot.y - 47 : spot.y + (who !== 'gosc' && atTable.includes(who) ? -2 : 5) - (who === 'gosc' ? 0 : area(who).crest)
     return { left: Math.min(Math.max(x * SCALE, 130), size.width - 130), bottom: size.height - y * SCALE }
   }
 
@@ -239,14 +240,20 @@ export function Garden({ state, agents, selected, theme, command, gift, feast, o
         {agents.map((agent) => {
           const { status } = state.agents[agent.id]
           const spot = spots[agent.id]
+          const place = area(agent.id)
+          const seated = atTable.includes(agent.id)
           return (
             <button
               key={agent.id}
               className="agent"
               data-agent={agent.id}
               data-status={status}
-              data-table={atTable.includes(agent.id) || undefined}
-              style={{ left: grid(spot.x * SCALE + 22), top: grid(spot.y * SCALE + 30) }}
+              data-table={seated || undefined}
+              style={
+                seated
+                  ? { left: grid(spot.x * SCALE + 22), top: grid(spot.y * SCALE + 30) }
+                  : ({ left: grid((spot.x + place.left) * SCALE), top: grid((spot.y + place.top) * SCALE + 30), width: grid(place.width * SCALE), height: grid(174.4 + place.crest * SCALE), '--feet': `${grid((24.4 - place.left) * SCALE)}px` } as CSSProperties)
+              }
               aria-pressed={agent.id === selected}
               onPointerDown={(event) => {
                 event.currentTarget.setPointerCapture(event.pointerId)

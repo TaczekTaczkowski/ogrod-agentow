@@ -78,6 +78,7 @@ const api: GardenApi = {
   answer: (askId, answer) => ipcRenderer.invoke('garden:answer', askId, answer),
   stop: (who) => ipcRenderer.invoke('garden:stop', who),
   setAutoAllow: (on) => ipcRenderer.invoke('auto:set', on),
+  setUsage: (rules) => ipcRenderer.invoke('usage:set', rules),
   setGodMode: (mode) => ipcRenderer.invoke('god:mode', mode),
   readGit: () => ipcRenderer.invoke('git:read'),
   commit: (path, message) => ipcRenderer.invoke('git:commit', path, message),

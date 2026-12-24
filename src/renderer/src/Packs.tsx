@@ -79,9 +79,11 @@ export function PacksPanel() {
           <li key={pack.id}>
             <div className="pack">
               {row(pack.id, pack.name, [pack.author, pack.about].filter(Boolean).join(': '), pack.icon, pack.broken)}
-              <button className="pb light pack-remove" disabled={busy} aria-label={`Przenieś do Kosza: ${pack.name}`} title="Przenieś do Kosza" onClick={() => void run(() => window.garden.removePack(pack.id))}>
-                <Icon name="trash" />
-              </button>
+              {!pack.builtIn && (
+                <button className="pb light pack-remove" disabled={busy} aria-label={`Przenieś do Kosza: ${pack.name}`} title="Przenieś do Kosza" onClick={() => void run(() => window.garden.removePack(pack.id))}>
+                  <Icon name="trash" />
+                </button>
+              )}
             </div>
             {pack.problems.length > 0 && (
               <ul className="pack-notes">

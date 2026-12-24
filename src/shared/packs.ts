@@ -6,6 +6,10 @@ export const PACK_FORMAT = 1
 export const PACK_PEARS = [...AGENT_IDS, OFFICE_ID] as const
 export type PackPear = (typeof PACK_PEARS)[number]
 
+/** Wymiary bohaterów: kwadrat na całą postać i ich duża taczka, w pikselach. Starsze paczki mają mniejsze obrazki i nadal działają. */
+export const HERO_BOX = 176
+export const HERO_CART = [140, 110] as const
+
 /** Obrazki jednej gruszki. Rozmiar podstawowy w pikselach; units: ile to jednostek rysunku. */
 const PEAR_FILES = {
   'cialo.png': [124, 116],
@@ -74,21 +78,28 @@ export interface ImageSpec {
   path: string
   width: number
   height: number
+  /** Drugi dozwolony rozmiar: na miarę bohaterów. */
+  hero?: readonly [number, number]
   /** Ile pikseli podstawowego obrazka przypada na jednostkę rysunku. */
   res: number
   /** Nie ma go w domyślnych grafikach. */
   extra: boolean
 }
 
-const spec = (path: string, [width, height]: readonly [number, number], res: number, extra: boolean): ImageSpec => ({ path, width, height, res, extra })
+const spec = (path: string, [width, height]: readonly [number, number], res: number, extra: boolean, hero?: readonly [number, number]): ImageSpec => ({ path, width, height, res, extra, ...(hero && { hero }) })
+/** Bożek zostaje mały. */
+const big = (id: PackPear, size: readonly [number, number]) => (id === OFFICE_ID ? undefined : size)
+/** Rozmiar podstawowy, do którego pasuje obrazek. Null: ma złe proporcje. */
+export const baseOf = ({ width, height, hero }: ImageSpec, w: number, h: number): readonly [number, number] | null =>
+  [[width, height] as const, ...(hero ? [hero] : [])].find(([x, y]) => w > 0 && w % x === 0 && h * x === w * y) ?? null
 const names = <T extends object>(files: T) => Object.keys(files) as Array<keyof T & string>
 
 /** Wszystkie obrazki, które może mieć paczka. */
 export const PACK_IMAGES: ImageSpec[] = [
   ...PACK_PEARS.flatMap((id) => [
-    ...names(PEAR_FILES).map((name) => spec(pearFile(id, name), PEAR_FILES[name], 2, false)),
-    ...PEAR_EXTRAS.map((name) => spec(pearFile(id, name), PEAR_FILES['cialo.png'], 2, true)),
-    spec(cartFile(id), [76, 92], 2, false)
+    ...names(PEAR_FILES).map((name) => spec(pearFile(id, name), PEAR_FILES[name], 2, false, name === 'cialo.png' ? big(id, [HERO_BOX, HERO_BOX]) : undefined)),
+    ...PEAR_EXTRAS.map((name) => spec(pearFile(id, name), PEAR_FILES['cialo.png'], 2, true, big(id, [HERO_BOX, HERO_BOX]))),
+    spec(cartFile(id), [76, 92], 2, false, big(id, HERO_CART))
   ]),
   spec(WHEEL_FILE, [24, 24], 2, true),
   ...names(TREE_FILES).map((name) => spec(treeFile(name), TREE_FILES[name], 2.5, true)),
@@ -140,6 +151,8 @@ export interface PackInfo {
   author: string
   about: string
   icon: Uint8Array<ArrayBuffer> | null
+  /** Dołączona do aplikacji, więc nie da się jej usunąć. */
+  builtIn: boolean
   /** Nie da się jej włączyć. */
   broken: boolean
   /** Co jest nie tak, zdaniami dla autora paczki. */

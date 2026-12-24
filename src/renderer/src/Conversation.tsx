@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type FormEvent, type ReactNode } from 'react'
-import { GOD_ID, type ActorId, type AgentState, type ChatMessage } from '../../shared/types'
+import { CONTINUE, GOD_ID, type ActorId, type AgentState, type ChatMessage } from '../../shared/types'
 import { brainNote, Icon, Portrait } from './Icon'
 
 interface Props {
@@ -17,6 +17,11 @@ interface Props {
   children?: ReactNode
   /** Nad polem wiadomości. */
   above?: ReactNode
+}
+
+const PAUSE = {
+  size: 'To duże zadanie, więc pytam, zanim zużyję więcej limitu planu. To nie jest opłata.',
+  plan: 'Zużycie planu doszło do progu z ustawień. Mogę pracować dalej albo poczekać na odnowienie limitu.'
 }
 
 const FROM = { tree: 'Od Jesiona', god: 'Od Gruszko BOGA' }
@@ -101,6 +106,21 @@ export function Conversation({ who, agent, theme, draft, setDraft, onSent, place
                 </button>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {agent.paused && !busy && (
+        <div className="pb ask">
+          <h3>{who.name} ma przerwę</h3>
+          <p>{PAUSE[agent.paused]}</p>
+          <div className="ask-actions">
+            <button className="pb allow" disabled={disabled} onClick={() => void window.garden.send(who.id, CONTINUE)}>
+              {CONTINUE}
+            </button>
+            <button className="pb deny" onClick={() => void window.garden.stop(who.id)}>
+              Zakończ
+            </button>
           </div>
         </div>
       )}

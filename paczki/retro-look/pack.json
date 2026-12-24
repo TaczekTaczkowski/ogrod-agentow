@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "nazwa": "Retro look",
+  "autor": "",
+  "opis": "Dawne gruszki i taczki",
+  "gruszki": {
+    "klapsa": {
+      "kolor": "#ff8f70"
+    },
+    "lukasowka": {
+      "kolor": "#57aee0"
+    },
+    "faworytka": {
+      "kolor": "#ffcb45"
+    },
+    "konferencja": {
+      "kolor": "#56c2bd"
+    },
+    "pestka": {
+      "kolor": "#a9d65c"
+    }
+  }
+}

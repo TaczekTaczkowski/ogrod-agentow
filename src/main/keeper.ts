@@ -5,6 +5,7 @@ import { BUILT_IN } from '../shared/skills.ts'
 import {
   AGENT_IDS,
   AGENT_NAMES,
+  CONTINUE,
   OLD_NAMES,
   EFFORT_NAMES,
   EFFORTS,
@@ -16,6 +17,9 @@ import {
   modelName,
   OFFICE_ID,
   OFFICE_NAME,
+  PAUSE_LEVELS,
+  TASK_BUDGET,
+  TASK_SIZES,
   TREE_ID,
   type ActorId,
   type AgentId,
@@ -31,6 +35,7 @@ import {
   type Notice,
   type Office,
   type Offer,
+  type PauseReason,
   type Repo,
   type SpeakerId,
   type MeetingWish,
@@ -39,6 +44,7 @@ import {
   type Layout,
   type StudioJob,
   type Talk,
+  type UsageRules,
   type World
 } from '../shared/types.ts'
 import { Agent, type QueryFn, type Picture } from './agent.ts'
@@ -71,9 +77,10 @@ const DEFAULT_BRAIN: Record<ActorId, Brain> = {
   pestka: { model: 'sonnet', effort: 'medium' },
   jesion: { model: 'opus', effort: 'medium' }
 }
-const resting = (brain: Brain): AgentState => ({ status: 'idle', messages: [], asks: [], backlog: 0, brain, usedModel: null, outcome: 'none' })
+const resting = (brain: Brain): AgentState => ({ status: 'idle', messages: [], asks: [], backlog: 0, brain, usedModel: null, outcome: 'none', paused: null })
 const brainText = ({ model, effort }: Brain) => `${modelName(model)}, effort ${EFFORT_NAMES[effort]}`
 const STATUS_NAMES = { idle: 'odpoczywa', queued: 'czeka w kolejce', working: 'pracuje', waiting: 'czeka na zgodę użytkownika' }
+const PAUSED = 'ma przerwę i czeka na decyzję użytkownika'
 
 interface SavedGarden {
   path: string
@@ -101,6 +108,7 @@ interface Saved {
   hidden: string[]
   godMode: GodMode
   autoAllow: boolean
+  usage: UsageRules
   helper: boolean
   layout: Layout
   /** Rozmiar osobnego okna rozmowy. */
@@ -118,6 +126,16 @@ function cleanLayout(value: Partial<Layout> | null | undefined): Layout {
     chat: { w: within(value?.chat?.w, 320, 2000, 369.6), h: within(value?.chat?.h, 360, 2000, 560) },
     side: typeof value?.side === 'number' ? within(value.side, 304, 2000, 304) : null,
     perch: perch && (perch.side === 'left' || perch.side === 'right') ? { side: perch.side, cloud: perch.cloud === true, offset: perch.cloud === true ? 0 : within(perch.offset, 0, 4000, 0) } : null
+  }
+}
+
+/** Domyślnie przerwa przychodzi, zanim plan się skończy. */
+const USAGE: UsageRules = { size: 'normal', pauseAt: 80 }
+
+function cleanUsage(value: Partial<UsageRules> | null | undefined): UsageRules {
+  return {
+    size: TASK_SIZES.find((size) => size === value?.size) ?? USAGE.size,
+    pauseAt: value?.pauseAt === null ? null : (PAUSE_LEVELS.find((level) => level === value?.pauseAt) ?? USAGE.pauseAt)
   }
 }
 
@@ -162,6 +180,8 @@ export class Keeper {
   private slots = new Slots(MAX_WORKING)
   private costUsd = 0
   private limits: Limits | null = null
+  /** Do kiedy użytkownik pozwolił pracować mimo progu z ustawień, osobno dla każdego limitu. */
+  private passed = { fiveHour: 0, week: 0 }
   private limitsStatus: AppState['limitsStatus'] = 'loading'
   private accountProblem: AppState['accountProblem'] = null
   private checking = false
@@ -259,6 +279,7 @@ export class Keeper {
       office: this.office,
       godMode: this.saved.godMode,
       autoAllow: this.saved.autoAllow,
+      usage: this.saved.usage,
       lookKey: this.lookKey,
       helper: this.saved.helper,
       visiting: this.visiting,
@@ -476,13 +497,68 @@ export class Keeper {
     this.silent = false
     if (id === GOD_ID) {
       this.rounds.clear()
+      if (this.goOn(this.god, text, this.forGod(text, true))) return
       this.wakeGod(text, 'me')
       return
     }
-    if (id === OFFICE_ID) return this.wakeBozek(text)
+    if (id === OFFICE_ID) {
+      if (!this.goOn(this.bozek, text)) this.wakeBozek(text)
+      return
+    }
     const path = this.saved.active
     if (!path || (id === 'pestka' && !this.saved.planted)) return
+    if (this.goOn(this.garden(path)[id], text)) return
     void this.garden(path)[id].send(text)
+  }
+
+  /** Wiadomość do postaci, która ma przerwę, to zgoda na dalszą pracę. */
+  private goOn(agent: Agent, text: string, full = text): boolean {
+    const { paused } = agent.getState()
+    if (!paused) return false
+    if (paused === 'plan') for (const [name, until] of this.crossed()) this.passed[name] = until
+    agent.resume(text, full)
+    return true
+  }
+
+  /** Limity, które doszły do progu z ustawień, a użytkownik nie pozwolił jeszcze pracować dalej. Z czasem odnowienia. */
+  private crossed(): Array<['fiveHour' | 'week', number]> {
+    const { pauseAt } = this.saved.usage
+    if (pauseAt === null) return []
+    const now = Date.now()
+    return (['fiveHour', 'week'] as const).flatMap((name) => {
+      const limit = this.limits?.[name]
+      if (!limit || limit.percent < pauseAt || this.passed[name] > now) return []
+      const reset = limit.resetsAt ? Date.parse(limit.resetsAt) : NaN
+      // Limit, który już się odnowił, to stary odczyt.
+      if (reset <= now) return []
+      return [[name, Number.isNaN(reset) ? now + 3_600_000 : reset]]
+    })
+  }
+
+  private pauseIfFull(): void {
+    if (this.crossed().length) for (const agent of this.allAgents()) agent.pauseForPlan()
+  }
+
+  setUsage(rules: Partial<UsageRules>): void {
+    const usage = cleanUsage({ ...this.saved.usage, ...rules })
+    // Nowy próg to nowa decyzja, więc dawna zgoda na pracę ponad próg przestaje działać.
+    if (usage.pauseAt !== this.saved.usage.pauseAt) this.passed = { fiveHour: 0, week: 0 }
+    this.saved.usage = usage
+    this.save()
+    this.pauseIfFull()
+  }
+
+  /** Czy ktoś teraz pracuje i trzeba częściej zaglądać do limitów. */
+  get watching(): boolean {
+    return this.saved.usage.pauseAt !== null && this.allAgents().some((agent) => agent.getState().status === 'working')
+  }
+
+  private pauseNotice(why: PauseReason, notice: Pick<Notice, 'who' | 'garden' | 'theme' | 'speaker'>, name: string): void {
+    const title = why === 'plan' ? `Przerwa: ${this.saved.usage.pauseAt}% limitu planu` : `${name} ma przerwę`
+    // Próg planu zatrzymuje wszystkich naraz, więc wystarczy jedno powiadomienie.
+    const last = this.notices.at(-1)
+    if (why === 'plan' && last?.title === title && Date.now() - last.at < 10_000) return
+    this.notify({ ...notice, kind: 'ask', title, text: `${name}: ${why === 'plan' ? 'czekam na Twoją decyzję.' : 'to duże zadanie. Kontynuować?'}` })
   }
 
   private garden(path: string): Garden {
@@ -577,7 +653,7 @@ export class Keeper {
     const agents = AGENT_IDS.map((id) => {
       const { status, backlog, messages } = garden[id].getState()
       const last = messages.filter((message) => message.from === 'agent' && message.text).at(-1)?.text.slice(0, 600)
-      return { gruszka: id, robi: STATUS_NAMES[status], w_kolejce: backlog, ...this.saved.brains[id], wlaczone_skille: this.saved.skills[id], ostatnia_odpowiedz: last ?? null }
+      return { gruszka: id, robi: garden[id].getState().paused ? PAUSED : STATUS_NAMES[status], w_kolejce: backlog, ...this.saved.brains[id], wlaczone_skille: this.saved.skills[id], ostatnia_odpowiedz: last ?? null }
     })
     const shed = this.library.skills.map(({ id, name, about }) => ({ id, nazwa: name, opis: about }))
     return JSON.stringify({ rodzaj: this.world(path) === 'roblox' ? 'gra na Roblox' : 'zwykły projekt', gruszki: agents, szopa: shed })
@@ -618,10 +694,12 @@ export class Keeper {
       assign: (agent: AgentId, task: string, brain: Brain) => {
         if (agent === 'pestka' && !this.saved.planted) this.plant()
         const target = this.garden(folder)[agent]
-        const busy = target.getState().status !== 'idle'
+        const { status, paused } = target.getState()
+        const busy = status !== 'idle'
         this.setBrain(agent, brain)
         this.announce(folder, agent, `Zadanie dla: ${AGENT_NAMES[agent]} (${brainText(brain)}). ${task.length > 140 ? `${task.slice(0, 140)}...` : task}`)
         target.assign({ text: task, from: 'tree', brain, divine: this.garden(folder)[TREE_ID].divine })
+        if (paused) return 'Przyjęte. Gruszka ma przerwę i zacznie, gdy użytkownik pozwoli jej kontynuować.'
         return busy ? 'Przyjęte. Gruszka zacznie po obecnym zadaniu.' : 'Przyjęte. Gruszka zaczyna.'
       },
       setSkill: (agent: AgentId, skill: string, on: boolean) => {
@@ -664,6 +742,7 @@ export class Keeper {
         const agent = this.gardens.get(folder)?.[id]
         if (!agent || !this.petition(agent, folder, id, ask)) this.notifyAsk(folder, id, ask)
       },
+      onPause: (why) => this.pauseNotice(why, { who: TREE_ID, garden: folder, theme: this.gardenInfo(folder).theme, speaker: id }, `${this.gardenInfo(folder).name}, ${AGENT_NAMES[id]}`),
       onFinish: () => {
         this.worked.set(folder, (this.worked.get(folder) ?? new Set()).add(id))
         this.gardenRests(folder)
@@ -679,6 +758,8 @@ export class Keeper {
   /** W trybie Rozkaz prośba idzie do Gruszko BOGA. Wysyłka na GitHuba i bardzo długie treści zostają dla użytkownika. */
   private petition(agent: Agent, folder: string, who: SpeakerId, ask: Ask): boolean {
     if (this.saved.godMode !== 'rozkaz' || this.silent || ask.manual || ask.notForGod || ask.options || ask.detail.length > 20000) return false
+    // Szef na przerwie nie odpowie, więc pyta użytkownik.
+    if (this.god.getState().paused) return false
     if (this.petitions.has(ask.id)) return true
     this.petitions.set(ask.id, { agent, folder, who, ask, told: false })
     this.slots.letIn()
@@ -702,7 +783,7 @@ export class Keeper {
     for (const one of fresh) one.told = true
     const line = ({ folder, who }: { folder: string; who: SpeakerId }) => `${AGENT_NAMES[who]}, ogród ${this.gardenInfo(folder).name}`
     const text = fresh.map((one) => {
-      const task = one.agent.getState().messages.filter((message) => message.from === 'me' || message.from === 'tree' || message.from === 'god').at(-1)?.text.slice(0, 1500)
+      const task = one.agent.getState().messages.filter((message) => message.from === 'me' || message.from === 'tree' || message.from === 'god').filter((message) => message.text !== CONTINUE).at(-1)?.text.slice(0, 1500)
       return JSON.stringify({ id: one.ask.id, kto: line(one), folder: one.folder, zadanie: task, prosba: one.ask.question, tresc: one.ask.detail })
     })
     const shown = fresh.map((one) => `${line(one)}: prosi o zgodę. ${one.ask.detail.split('\n')[0].slice(0, 160)}`).join('\n')
@@ -734,6 +815,8 @@ export class Keeper {
     return {
       autoAllow: () => this.saved.autoAllow,
       freeEdits: () => this.saved.godMode !== 'narada',
+      budget: () => TASK_BUDGET[this.saved.usage.size],
+      planFull: () => this.crossed().length > 0,
       onCost: (usd: number) => (this.costUsd += usd),
       onLimits: (limits: Limits) => this.setLimits(limits),
       onLimitReached: (text: string) => {
@@ -763,6 +846,8 @@ export class Keeper {
     const garden = this.gardens.get(path)
     if (!garden || Object.values(garden).some((agent) => agent.getState().status !== 'idle')) return
     this.gitVersion++
+    // Ktoś ma przerwę: ogród skończy dopiero po decyzji użytkownika.
+    if (Object.values(garden).some((agent) => agent.getState().paused)) return
     const ids = [...(this.worked.get(path) ?? [])]
     this.worked.delete(path)
     const mission = this.missions.delete(path)
@@ -796,9 +881,13 @@ export class Keeper {
     } catch {
       // brak folderu pokaże agent
     }
-    const held = from === 'me' && this.saved.active
+    this.god.assign({ text: this.forGod(text, from === 'me'), shown, from, brain: DEFAULT_BRAIN[GOD_ID], divine: false })
+  }
+
+  private forGod(text: string, mine: boolean): string {
+    const held = mine && this.saved.active
     const focus = held ? `\n\n[W dłoniach trzymasz ogród "${basename(held)}". Gdy użytkownik nie nazwie ogrodu, chodzi o ten.]` : ''
-    this.god.assign({ text: `${text}${focus}\n\n[${GOD_MODE_RULES[this.saved.godMode]}]`, shown, from, brain: DEFAULT_BRAIN[GOD_ID], divine: false })
+    return `${text}${focus}\n\n[${GOD_MODE_RULES[this.saved.godMode]}]`
   }
 
   setOffice(open: boolean): void {
@@ -966,6 +1055,7 @@ export class Keeper {
       decide: async (tool, input, server) => (this.services ? judgeOffice(tool, input, server, this.services, this.office) : { deny: 'Usługi Google nie są jeszcze gotowe.' }),
       onChange,
       onAsk: (question) => notify('ask', `${OFFICE_NAME} prosi o zgodę`, question.replace(/:$/, '.')),
+      onPause: (why) => this.pauseNotice(why, { who: OFFICE_ID, garden: null, theme: 0, speaker: TREE_ID }, OFFICE_NAME),
       onFinish: () => {
         const { outcome, messages } = this.bozek.getState()
         if (this.silent || (outcome !== 'done' && outcome !== 'error')) return
@@ -1077,9 +1167,9 @@ export class Keeper {
     return JSON.stringify(
       git.map(({ path, name, repo, branch, changes, ahead, remote, error }) => {
         const team = Object.entries(this.garden(path)).map(([id, agent]) => {
-          const { status, messages } = agent.getState()
+          const { status, messages, paused } = agent.getState()
           const last = messages.filter((message) => message.from === 'agent' && message.text).at(-1)?.text.slice(0, 500)
-          return { id, robi: STATUS_NAMES[status], ostatnia_odpowiedz: last ?? null }
+          return { id, robi: paused ? PAUSED : STATUS_NAMES[status], ostatnia_odpowiedz: last ?? null }
         })
         return { ogrod: name, rodzaj: this.world(path) === 'roblox' ? 'gra na Roblox' : 'zwykły projekt', strona: this.site(path), folder: path, wykonuje_rozkaz: this.missions.has(path), zespol: team, git: repo ? { galaz: branch, zmienione_pliki: changes, commity_do_wyslania: ahead, github: remote, blad: error } : null }
       })
@@ -1133,6 +1223,7 @@ export class Keeper {
       decide: (tool, input) => this.judge(tool.replace(`mcp__${HEAVEN}__`, ''), input),
       onChange,
       onAsk: (question) => this.notify({ who: GOD_ID, kind: 'ask', title: `${GOD_NAME} pyta`, text: question.replace(/:$/, '.'), garden: null, theme: 0, speaker: TREE_ID }),
+      onPause: (why) => this.pauseNotice(why, { who: GOD_ID, garden: null, theme: 0, speaker: TREE_ID }, GOD_NAME),
       onFinish: () => {
         if (this.handBack()) return
         // Dopóki drzewa wykonują rozkazy, praca trwa dalej.
@@ -1190,12 +1281,13 @@ export class Keeper {
     this.limits = limits
     this.limitsStatus = 'ready'
     this.options.onChange()
+    this.pauseIfFull()
   }
 
   private load(): Saved {
     const fresh: Saved = {
       gardens: [], active: null, owned: forEachAgent(defaultSkills), skills: forEachAgent(defaultSkills), added: [], removed: [], planted: false,
-      brains: forEachAgent((id) => DEFAULT_BRAIN[id]), hidden: [], sites: {}, roblox: [], places: {}, planning: [], godMode: 'narada', autoAllow: false, helper: true, ignored: [],
+      brains: forEachAgent((id) => DEFAULT_BRAIN[id]), hidden: [], sites: {}, roblox: [], places: {}, planning: [], godMode: 'narada', autoAllow: false, usage: USAGE, helper: true, ignored: [],
       layout: cleanLayout(null), talkSize: { width: 640, height: 760 }
     }
     if (!existsSync(this.options.file)) return fresh
@@ -1228,6 +1320,7 @@ export class Keeper {
         hidden: (data.hidden ?? []).filter((path) => typeof path === 'string'),
         godMode: GOD_MODES.find((mode) => mode === data.godMode) ?? 'narada',
         autoAllow: data.autoAllow === true,
+        usage: cleanUsage(data.usage),
         helper: data.helper !== false,
         layout: cleanLayout(data.layout),
         talkSize: { width: within(data.talkSize?.width, 400, 4000, 640), height: within(data.talkSize?.height, 440, 4000, 760) },

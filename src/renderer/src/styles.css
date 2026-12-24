@@ -141,7 +141,7 @@ button:disabled:active { transform: none; }
 .tag {
   z-index: 1; /* tabliczka jest zawsze nad polem sąsiada */
   position: absolute;
-  left: 50%;
+  left: var(--feet, 50%); /* pod stopami gruszki, a nie pod taczką */
   bottom: 12.8px;
   transform: translateX(round(-50%, 0.8px));
   background: #fffaea;

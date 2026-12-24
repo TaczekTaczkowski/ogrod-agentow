@@ -9,7 +9,7 @@ import type {
   SDKMessage,
   SDKUserMessage
 } from '@anthropic-ai/claude-agent-sdk'
-import { EFFORTS, GOD_ID, OFFICE_ID, TREE_ID, type ActorId, type AgentState, type Ask, type Brain, type ChatMessage, type Limits } from '../shared/types.ts'
+import { CONTINUE, EFFORTS, GOD_ID, OFFICE_ID, TREE_ID, type ActorId, type AgentState, type Ask, type Brain, type ChatMessage, type Limits, type PauseReason } from '../shared/types.ts'
 import type { Remembered } from './memory.ts'
 import { accountProblem, readLimits } from './limits.ts'
 import { beyondRole, describeStudio, onlyLooks, STUDIO_BLOCKED, STUDIO_TOOLS, studioServer, type StudioRole } from './studio.ts'
@@ -26,12 +26,17 @@ export const TEXT = {
   login: 'Uruchom `claude` w terminalu i się zaloguj.',
   notPlan:
     'Praca zatrzymana, bo to połączenie nie używa logowania z planu Claude i mogłoby kosztować osobno. Uruchom `claude` w terminalu, wpisz /login i wybierz konto z planem.',
-  budget: 'Praca zatrzymana: to zadanie doszło do bezpiecznika zużycia (1 $ szacunkowo). Napisz, jeśli mam kontynuować.',
+  pause: { size: 'Przerwa: to duże zadanie.', plan: 'Przerwa: zużycie planu doszło do progu z ustawień.' },
+  bigPicture: 'To zadanie ze zdjęciem było za duże na jeden raz. Pokaż ekran jeszcze raz i poproś o mniejszy kawałek.',
   stopped: 'Zatrzymano.',
   overloaded: 'Claude jest teraz przeciążony. Spróbuj ponownie za chwilę.',
   noFolder: 'Nie widzę folderu tego projektu. Może został przeniesiony albo usunięty.',
   denied: 'Użytkownik odrzucił tę akcję. Nie wykonuj jej innym sposobem. Zapytaj, co dalej.'
 }
+
+/** Po przerwie agent ma wiedzieć, że to nie użytkownik przerwał pracę ani odrzucił czekające akcje. */
+const AFTER_PAUSE =
+  '[Od aplikacji: praca miała przerwę, żeby oszczędzać limit planu. Użytkownik pozwolił pracować dalej. Akcje odrzucone w chwili przerwy nie były jego decyzją, więc możesz poprosić o nie ponownie. Sprawdź, co już zrobiono, i dokończ zadanie.]'
 
 function limitText(resetsAt?: number): string {
   const when = resetsAt
@@ -142,11 +147,18 @@ export interface Task {
   divine: boolean
   /** Krótsza wersja do czatu. */
   shown?: string
+  /** Pierwotne zadanie, gdy to jego dalszy ciąg po przerwie. */
+  about?: string
   /** Zdjęcie ekranu. Taka rozmowa nie zapisuje się na dysku. */
   picture?: Picture
 }
 
 interface Run {
+  task: Task
+  /** SDK dostało zadanie, więc jest ono w historii rozmowy. */
+  sent: boolean
+  /** Przyszedł wynik: nie ma już czego wstrzymywać. */
+  over: boolean
   /** Ze zdjęciem: SDK nie zapisuje tej rozmowy. */
   secret: boolean
   divine: boolean
@@ -205,6 +217,11 @@ export interface AgentContext {
   onLimits: (limits: Limits) => void
   /** Limit planu się skończył: trzeba zatrzymać wszystkie gruszki. */
   onLimitReached: (text: string) => void
+  /** Szacunkowy limit jednego zadania, w dolarach. */
+  budget: () => number
+  /** Plan doszedł do progu z ustawień, a użytkownik jeszcze nie pozwolił pracować dalej. */
+  planFull: () => boolean
+  onPause: (why: PauseReason) => void
   /** Skończona wiadomość, do zapisania w pliku rozmów. */
   onMessage?: (message: ChatMessage) => void
 }
@@ -217,6 +234,8 @@ export interface Judge {
 
 let nextId = 1
 
+const taskName = (task: Task): string => (task.about ?? task.shown ?? task.text).trim()
+
 export class Agent {
   private state: AgentState
   private pending = new Map<string, (answer: boolean | number, byUser?: boolean, judge?: Judge) => void>()
@@ -225,6 +244,8 @@ export class Agent {
   /** Rozmowy ze zdjęciami nie ma w historii SDK, więc przy następnej wiadomości przypominamy ją słowami. */
   private recall = ''
   private backlog: Task[] = []
+  /** Zadanie, które ma przerwę. */
+  private held: { task: Task; sent: boolean } | null = null
   /** Ostatnia wiadomość zapisana już w pliku rozmów. */
   private written = 0
   private readonly context: AgentContext
@@ -239,7 +260,7 @@ export class Agent {
 
   constructor(context: AgentContext) {
     this.context = context
-    this.state = { status: 'idle', messages: [], asks: [], backlog: 0, brain: context.brain(), usedModel: null, outcome: 'none' }
+    this.state = { status: 'idle', messages: [], asks: [], backlog: 0, brain: context.brain(), usedModel: null, outcome: 'none', paused: null }
     const past = context.memory?.load()
     if (!past) return
     const messages = past.messages.map((message) => ({ ...message, id: nextId++ }))
@@ -271,11 +292,12 @@ export class Agent {
 
   private remember(): void {
     if (this.closed) return
-    const tasks = [...(this.doing ? [this.doing.text] : []), ...this.backlog.map((task) => task.shown ?? task.text)]
+    const held = this.held?.task
+    const tasks = [...(this.doing ? [this.doing.text] : held ? [taskName(held)] : []), ...this.backlog.map((task) => task.shown ?? task.text)]
     this.context.memory?.save({
       session: this.sessionId ?? null,
       messages: this.state.messages,
-      doing: tasks.length ? { tasks, divine: this.doing?.divine ?? false } : null,
+      doing: tasks.length ? { tasks, divine: this.doing?.divine ?? held?.divine ?? false } : null,
       recall: this.recall,
       at: this.lastAt
     })
@@ -317,12 +339,13 @@ export class Agent {
 
   /** Czy obecne zadanie pochodzi z rozkazu Gruszko BOGA. */
   get divine(): boolean {
-    return this.run?.divine ?? false
+    return this.run?.divine ?? this.held?.task.divine ?? false
   }
 
   /** Polecenie z góry. Zajęta postać zrobi je po obecnym zadaniu. */
   assign(task: Task): void {
-    if (this.run) {
+    // W czasie przerwy czeka wszystko oprócz nowego polecenia od użytkownika.
+    if (this.run || (this.held && task.from !== 'me')) {
       this.backlog.push(task)
       this.update({ backlog: this.backlog.length })
       this.remember()
@@ -337,11 +360,22 @@ export class Agent {
   async stop(): Promise<void> {
     const run = this.run
     this.clearBacklog()
+    if (!run && this.held) {
+      this.dropHeld()
+      this.say('note', TEXT.stopped)
+      this.update({ outcome: 'stopped' })
+      this.context.onFinish()
+      return
+    }
     if (!run || run.ended) return
     run.ended = true
     this.denyAll()
     this.say('note', TEXT.stopped)
     this.update({ outcome: 'stopped' })
+    await this.interrupt(run)
+  }
+
+  private async interrupt(run: Run): Promise<void> {
     // Grzeczne przerwanie pozwala doliczyć zużycie. Gdy się nie uda, zamykamy proces.
     const timer = setTimeout(() => run.abort.abort(), 4000)
     run.abort.signal.addEventListener('abort', () => clearTimeout(timer))
@@ -351,6 +385,53 @@ export class Agent {
     } catch {
       run.abort.abort()
     }
+  }
+
+  /** Przerwa przed końcem limitu planu. Skończonego zadania nie rusza. */
+  pauseForPlan(): void {
+    const { run } = this
+    if (!run || run.over || run.ended) return
+    this.pause(run, 'plan')
+    if (run.sent) void this.interrupt(run)
+    else run.abort.abort()
+  }
+
+  private pause(run: Run, why: PauseReason): void {
+    if (run.ended) return
+    // Rozmowy ze zdjęciem nie da się wznowić, można ją tylko zacząć od nowa.
+    if (run.secret && why === 'size') return this.fail(TEXT.bigPicture)
+    run.ended = true
+    this.held = { task: run.task, sent: run.sent && !run.secret }
+    this.denyAll()
+    this.say('note', TEXT.pause[why])
+    this.update({ paused: why, outcome: 'stopped' })
+    this.context.onPause(why)
+  }
+
+  /** Dalszy ciąg po przerwie. full: treść dla agenta, gdy różni się od tej w czacie. */
+  resume(text: string, full = text): void {
+    const { held } = this
+    if (!held || this.run || !text.trim()) return
+    this.held = null
+    const { task, sent } = held
+    const same = new RegExp(`^${CONTINUE}[.!]*$`, 'i').test(text.trim())
+    void this.work({
+      ...task,
+      from: 'me',
+      shown: text,
+      about: taskName(task),
+      // Nowe polecenie od użytkownika nie jest już rozkazem Gruszko BOGA.
+      divine: same && task.divine,
+      picture: sent ? undefined : task.picture,
+      text: sent ? `${AFTER_PAUSE}\n\n${full}` : same ? task.text : `${task.text}\n\n${full}`
+    })
+  }
+
+  /** Zapomina wstrzymane zadanie. Agent dowie się o nim, jeśli jeszcze go nie widział. */
+  private dropHeld(): void {
+    if (this.held && !this.held.sent) this.addRecall(`Użytkownik zrezygnował z zadania, którego nie zdążyłeś zacząć: ${taskName(this.held.task).slice(0, 1500)}`)
+    this.held = null
+    this.update({ paused: null })
   }
 
   /** Zatrzymuje pracę z powodu, który dotyczy wszystkich gruszek. */
@@ -374,15 +455,17 @@ export class Agent {
     return this.work({ text, from: 'me', brain: this.context.brain(), divine: false })
   }
 
-  private async work({ text, from, brain, divine, shown, picture }: Task): Promise<void> {
+  private async work(task: Task): Promise<void> {
+    const { text, from, brain, divine, shown, picture } = task
     const { id, folder, query, env, slots, plugins, skills, tools, services } = this.context
     if (this.run || !text.trim()) return
+    this.dropHeld()
 
     let finish = () => {}
     const finished = new Promise<void>((resolve) => (finish = resolve))
     let release = (_go: boolean) => {}
     const released = new Promise<boolean>((resolve) => (release = resolve))
-    const run: Run = { divine, secret: !!picture, query: null, abort: new AbortController(), finish, ended: false }
+    const run: Run = { task, sent: false, over: false, divine, secret: !!picture, query: null, abort: new AbortController(), finish, ended: false }
     run.abort.signal.addEventListener('abort', () => {
       release(false)
       finish()
@@ -390,8 +473,8 @@ export class Agent {
     this.run = run
     const [before, at] = [this.state.messages, this.lastAt]
     let past = ''
-    this.doing = { text: (shown ?? text).trim(), divine }
-    this.say(from, this.doing.text)
+    this.doing = { text: taskName(task), divine }
+    this.say(from, (shown ?? text).trim())
     this.update({ status: 'queued', outcome: 'none', brain, usedModel: null })
     const asked = nextId
     const recalled = () => this.recall
@@ -417,6 +500,7 @@ export class Agent {
       freeSlot = await slots.acquire(run.abort.signal, id in OWN_TOOLS, this.context.skipQueue)
       if (!freeSlot || run.ended) return
       if (!existsSync(folder)) return this.halt(run, TEXT.noFolder)
+      if (this.context.planFull()) return this.pause(run, 'plan')
       this.update({ status: 'working' })
       if (this.returning) past = await this.comeBack(before, at)
       if (run.ended || run.abort.signal.aborted) return
@@ -431,7 +515,7 @@ export class Agent {
           resume: this.sessionId,
           ...(picture && { persistSession: false }),
           abortController: run.abort,
-          maxBudgetUsd: 1,
+          maxBudgetUsd: this.context.budget(),
           model: brain.model,
           effort: brain.effort,
           tools: services ? ['ToolSearch'] : tools ? [...READ_ONLY] : TOOLS,
@@ -484,7 +568,7 @@ export class Agent {
       this.remember()
       freeSlot?.()
       this.update({ status: 'idle' })
-      const next = this.backlog.shift()
+      const next = this.held ? undefined : this.backlog.shift()
       if (next !== undefined) {
         this.update({ backlog: this.backlog.length })
         void this.work(next)
@@ -578,7 +662,10 @@ export class Agent {
 
     switch (message.type) {
       case 'system':
-        if (message.subtype === 'init') this.update({ usedModel: message.model })
+        if (message.subtype === 'init') {
+          run.sent = true
+          this.update({ usedModel: message.model })
+        }
         if (message.subtype === 'init' && !['none', 'oauth'].includes(message.apiKeySource)) {
           this.halt(run, TEXT.notPlan)
         } else if (message.subtype === 'api_retry' && (message.usage_limit || message.error === 'rate_limit')) {
@@ -619,9 +706,10 @@ export class Agent {
         }
         break
       case 'result':
+        run.over = true
         this.context.onCost(message.total_cost_usd)
         if (run.ended) break
-        if (message.subtype === 'error_max_budget_usd') this.fail(TEXT.budget)
+        if (message.subtype === 'error_max_budget_usd') this.pause(run, 'size')
         else if (message.subtype !== 'success') {
           this.fail(`Nie udało się dokończyć: ${message.errors.join(' ') || message.subtype}`)
         } else if (message.is_error) this.fail(`Nie udało się dokończyć: ${message.result}`)

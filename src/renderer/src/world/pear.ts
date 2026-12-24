@@ -1,20 +1,11 @@
 import { pearFile } from '../../../shared/packs'
-import type { AgentId } from '../../../shared/types'
 import { blit, box, disc, INK, layer, line, mix, outlined, snap, type Ctx, FINE, glide, moved } from './pixel'
-import { exact, nearest } from './palette'
+import { drawHero, heroFrame, heroic, type Frame } from './hero'
 import { remember, skin as worn } from './skin'
+import { skinOf, type PearId } from './tone'
 
-/** Gruszki z ogrodu i bożek z pulpitu. */
-export type PearId = AgentId | 'bozek'
+export { SKIN, skinOf, type PearId } from './tone'
 
-export const SKIN: Record<PearId, string> = {
-  bozek: '#ffd24a',
-  klapsa: '#ff8f70',
-  lukasowka: '#57aee0',
-  faworytka: '#ffcb45',
-  konferencja: '#56c2bd',
-  pestka: '#a9d65c'
-}
 const BOOT: Record<PearId, string> = {
   bozek: '#c98a2b',
   klapsa: '#c98a3c',
@@ -43,6 +34,10 @@ export interface Pose {
   gaze?: [number, number]
   /** Siedzi na brzegu: nogi zwisają przed nim i się bujają. */
   dangle?: boolean
+  /** Co robią ręce bohatera: trzyma narzędzia, pcha taczkę, pracuje, cieszy się albo odpoczywa. */
+  hands?: 'tools' | 'push' | 'work' | 'up' | 'rest'
+  /** Wigilijne nakrycie głowy. */
+  festive?: boolean
 }
 
 /** Obrys: wysokość i połowa szerokości. Smukła góra, pękaty dół. */
@@ -55,93 +50,37 @@ export function half(y: number): number {
   return a + ((b - a) * (y - y0)) / (y1 - y0)
 }
 
-/** Strój, po którym od razu widać, kto jest kim. */
-const OUTFIT: Record<PearId, (c: Ctx) => void> = {
-  // Toga przez ramię, diadem z klejnotem i bródka, jak u Gruszko BOGA
-  bozek(c) {
-    for (let y = 19; y < 33.5; y += 0.5) {
-      const w = snap(half(Math.min(33, y)))
-      for (let x = -w; x < w; x += 0.5) {
-        const from = 27 - x * 0.62
-        if (y < from) continue
-        const fold = Math.sin((y - from) * 1.5 + x * 0.25)
-        box(c, y < from + 1 ? '#d9962a' : x > w - 1.5 || fold < -0.7 ? '#e6c48a' : '#fffaea', MID + x, y, 0.5, 0.5)
-      }
+/** Bożek: toga przez ramię, diadem z klejnotem i bródka, jak u Gruszko BOGA. */
+function toga(c: Ctx): void {
+  for (let y = 19; y < 33.5; y += 0.5) {
+    const w = snap(half(Math.min(33, y)))
+    for (let x = -w; x < w; x += 0.5) {
+      const from = 27 - x * 0.62
+      if (y < from) continue
+      const fold = Math.sin((y - from) * 1.5 + x * 0.25)
+      box(c, y < from + 1 ? '#d9962a' : x > w - 1.5 || fold < -0.7 ? '#e6c48a' : '#fffaea', MID + x, y, 0.5, 0.5)
     }
-    for (let x = -6; x < 6; x += 0.5) {
-      const y = snap(13.5 + (1 - (x / 6) ** 2) * 0.9)
-      box(c, '#a8660c', MID + x, y - 0.5, 0.5, 2)
-      box(c, '#ffe88a', MID + x, y, 0.5, 1)
-    }
-    disc(c, '#a8660c', MID, 14.8, 1.8, 2)
-    disc(c, '#49c3f7', MID, 14.8, 1.2, 1.5)
-    box(c, '#ffffff', MID - 0.5, 14, 0.5, 0.5)
-    for (let y = 0; y < 5; y += 0.5) {
-      const w = snap(3.2 * Math.sqrt(1 - y / 5))
-      box(c, '#d9cdbb', MID - w - 0.5, 28 + y, w * 2 + 1, 0.5)
-      box(c, '#ffffff', MID - w, 28 + y, w * 2, 0.5)
-    }
-  },
-  // Kask budowlany
-  klapsa(c) {
-    for (let y = 0; y < 7; y += 0.5) {
-      const w = 8 * Math.sqrt(1 - (1 - y / 7) ** 2)
-      box(c, '#f5b52e', MID - w, 5 + y, w * 2, 0.5)
-      box(c, '#d18f17', MID + w * 0.45, 5 + y, w * 0.55, 0.5)
-      box(c, '#ffe08a', MID - w * 0.65, 5 + y, w * 0.28, 0.5)
-    }
-    box(c, '#ffd15c', MID - 1.5, 4.5, 3, 7)
-    box(c, '#d18f17', MID + 1, 5, 0.5, 6.5)
-    box(c, '#a86f0d', MID - 9.5, 12, 19, 0.5)
-    box(c, '#ffd15c', MID - 9.5, 11, 19, 1)
-  },
-  // Czapka detektywa w kratę
-  lukasowka(c) {
-    for (let y = 0; y < 6; y += 0.5) {
-      const w = 7.5 * Math.sqrt(1 - (1 - y / 6) ** 2)
-      box(c, '#b5835a', MID - w, 6 + y, w * 2, 0.5)
-      box(c, '#94663f', MID + w * 0.5, 6 + y, w * 0.5, 0.5)
-      if (y === 2 || y === 4) box(c, '#e0b98c', MID - w, 6 + y, w * 1.5, 0.5)
-    }
-    for (const x of [-4, 0, 4]) box(c, '#8a5c38', MID + x, 7.5, 0.5, 4.5)
-    box(c, '#7a4f2e', MID - 11, 12, 9, 1.5)
-    box(c, '#7a4f2e', MID + 2, 12, 9, 1.5)
-    box(c, '#b5835a', MID - 10.5, 11.5, 21, 1)
-    disc(c, '#7a4f2e', MID, 6, 1.5, 1)
-  },
-  // Beret malarki
-  faworytka(c) {
-    disc(c, '#a82f4b', MID - 1, 10, 9.5, 3.5)
-    disc(c, '#d9485f', MID - 1.5, 9, 9, 3.2)
-    disc(c, '#f27c8b', MID - 4, 8, 4, 1.2)
-    box(c, '#a82f4b', MID - 1, 4.5, 1, 2)
-    box(c, '#8a2440', MID - 6, 12.5, 12, 1)
-  },
-  // Muszka
-  konferencja(c) {
-    disc(c, '#e0526b', MID - 3, 30.5, 2.5, 2)
-    disc(c, '#e0526b', MID + 3, 30.5, 2.5, 2)
-    disc(c, '#a82f4b', MID, 30.5, 1.2, 1.2)
-  },
-  // Wianek
-  pestka(c) {
-    for (let i = -3; i <= 3; i++) disc(c, i % 2 ? '#4f9a4c' : '#7cc96b', MID + i * 2.1, 12 - Math.abs(i) * 0.3, 1.6, 1.2)
-    for (const [x, color] of [[-5, '#ffffff'], [0, '#ff8fb8'], [5, '#ffd257']] as const) {
-      for (const [dx, dy] of [[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]]) disc(c, color, MID + x + dx, 11.5 + dy, 1)
-      disc(c, color === '#ffd257' ? '#e8476a' : '#ffd257', MID + x, 11.5, 0.8)
-    }
+  }
+  for (let x = -6; x < 6; x += 0.5) {
+    const y = snap(13.5 + (1 - (x / 6) ** 2) * 0.9)
+    box(c, '#a8660c', MID + x, y - 0.5, 0.5, 2)
+    box(c, '#ffe88a', MID + x, y, 0.5, 1)
+  }
+  disc(c, '#a8660c', MID, 14.8, 1.8, 2)
+  disc(c, '#49c3f7', MID, 14.8, 1.2, 1.5)
+  box(c, '#ffffff', MID - 0.5, 14, 0.5, 0.5)
+  for (let y = 0; y < 5; y += 0.5) {
+    const w = snap(3.2 * Math.sqrt(1 - y / 5))
+    box(c, '#d9cdbb', MID - w - 0.5, 28 + y, w * 2 + 1, 0.5)
+    box(c, '#ffffff', MID - w, 28 + y, w * 2, 0.5)
   }
 }
 
-/** Kolor skóry i sposób, w jaki trafia na ekran. Do gotowego ciała z paczki ręce muszą pasować bez podmiany palety. */
-export function skinOf(id: PearId): { skin: string; dye: (color: string) => string } {
-  const own = worn()?.pears[id]?.color
-  // Domyślny kolor wpisany w paczce to nadal domyślny kolor.
-  const custom = own && own !== SKIN[id]
-  const drawn = worn()?.images[pearFile(id, 'cialo.png')]
-  return { skin: own ?? SKIN[id], dye: custom ? exact : drawn ? (color) => exact(nearest(color)) : (color) => color }
-}
+/** Wymiary bożka i gruszek ze starszych paczek. */
+const CLASSIC: Frame = { crest: 0, mouth: 12, wide: 12.5, hand: [37, 27], cart: 38 }
+export const frameOf = (id: PearId): Frame => (id !== 'bozek' && heroic(id) ? heroFrame(id) : CLASSIC)
 
+/** Bożek i gruszki, którym starsza paczka daje własne ciało. */
 interface Art {
   body: HTMLCanvasElement
   boot: HTMLCanvasElement
@@ -162,14 +101,12 @@ export function pearArt(id: PearId): Art {
   // Ogonek i listek
   line(c, '#7a4a2c', MID - 0.5, 9, MID + 0.5, 1, 2)
   line(c, '#a8703f', MID - 0.5, 8, MID + 0.5, 1, 0.5)
-  if (id !== 'faworytka') {
-    for (let i = 0; i < 9; i += 0.5) {
-      const w = Math.sin((i / 9) * Math.PI) * 2.6
-      box(c, '#3f9a4b', MID + 2 + i, 3 - i * 0.22 - w, 0.5, w * 2)
-      box(c, '#74cf6a', MID + 2 + i, 3 - i * 0.22 - w, 0.5, w)
-    }
-    line(c, '#2f7a3d', MID + 2, 3, MID + 9, 1.5, 0.5)
+  for (let i = 0; i < 9; i += 0.5) {
+    const w = Math.sin((i / 9) * Math.PI) * 2.6
+    box(c, '#3f9a4b', MID + 2 + i, 3 - i * 0.22 - w, 0.5, w * 2)
+    box(c, '#74cf6a', MID + 2 + i, 3 - i * 0.22 - w, 0.5, w)
   }
+  line(c, '#2f7a3d', MID + 2, 3, MID + 9, 1.5, 0.5)
   // Tułów z miękkim światłem z lewej góry
   for (let y = 7.5; y < 33.5; y += 0.5) {
     const w = snap(half(Math.min(33, y)))
@@ -183,7 +120,7 @@ export function pearArt(id: PearId): Art {
   // Połysk
   disc(c, tone(0.72), MID - 7.7, 21.5, 0.9, 2.4)
   disc(c, tone(0.72), MID - 8.5, 26, 0.6, 0.7)
-  OUTFIT[id](c)
+  if (id === 'bozek') toga(c)
 
   const b = layer(12, 12, FINE)
   b.translate(1, 1)
@@ -300,6 +237,7 @@ export function drawPear(ctx: Ctx, id: PearId, x: number, y: number, pose: Pose 
     ctx.translate(glide(ctx, x) + MID * 2, glide(ctx, y))
     ctx.scale(-1, 1)
   } else ctx.translate(glide(ctx, x), glide(ctx, y))
-  paint(ctx, id, pose)
+  if (id !== 'bozek' && heroic(id)) drawHero(ctx, id, pose)
+  else paint(ctx, id, pose)
   ctx.restore()
 }

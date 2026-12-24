@@ -2,6 +2,39 @@
 
 Najnowsze są na górze. Instrukcja obsługi jest w [README.md](README.md).
 
+## 24 grudnia 2026: drużyna bohaterów, paczka Retro look i przerwy w pracy
+
+Porównanie z commitem `e025173`.
+
+### Nowe funkcje
+
+- **Drużyna bohaterów**: gruszki wyglądają jak postacie z gry. Marian to kowal, Gruszlock tropiciel, Gruszkasso bard, Gruszkiewicz mag, a Egon mały strateg w koronie. Każda ma własne narzędzia, strój i portret.
+- **Nowe taczki**: większe, z desek i okuć, z herbem właściciela i ładunkiem pasującym do postaci.
+- **Rysunek jak u Jesiona**: gruszki i taczki mają światło, cień i fakturę materiałów, tak jak kora drzewa.
+- **Paczka Retro look**: dołączona do aplikacji, przywraca dawne gruszki i taczki. Włączysz ją w **Ustawienia > Paczki grafik**. Nie da się jej usunąć w aplikacji.
+- **Przerwa zamiast błędu „1 $”**: przy dużym zadaniu postać pyta „Kontynuuj” albo „Zakończ”. To ochrona limitu planu, a nie opłata.
+- **Zużycie planu w Ustawieniach**: wybierasz, jak duże zadania idą bez przerwy (Małe, Zwykłe, Duże) i przy ilu procentach limitu postacie mają się zatrzymać (70, 80, 90 albo Brak). Domyślnie: Zwykłe i 80%.
+
+### Zmiany
+
+- Imiona są pod gruszkami, a postacie stoją szerzej, bo są większe.
+- W czasie pracy aplikacja sprawdza limit planu co 3 minuty, także w tle.
+- Nowe paczki grafik mają większe ciała (176x176) i taczki (140x110). Starsze paczki z mniejszymi obrazkami nadal działają.
+
+### Pod spodem
+
+- Nowe pliki w `src/renderer/src/world`: `craft.ts` (rzeźbienie brył światłem), `hero.ts` (postacie) i `tone.ts` (kolory skórki). Panel zużycia: `src/renderer/src/Usage.tsx`.
+- Paczki dołączone do aplikacji leżą w folderze `paczki`.
+
+### Co sprawdzono
+
+- Kontrola typów i zbudowanie aplikacji przechodzą bez błędów.
+- Nowy wygląd obejrzano w działającej aplikacji, na osobnych danych i udawanych stanach: praca, odpoczynek, wygłupy, rozmowa, Wigilia i eksport paczki. Animacja ma średnio 60 klatek na sekundę.
+- Retro look porównano z poprzednią wersją aplikacji.
+- Przerwy i progi limitu sprawdzono na atrapie Claude. Nie było jeszcze próby z prawdziwym Claude.
+- W oknie o szerokości około 1000 pikseli jest ciasno i taczka Egona może zasłonić Gruszkiewicza.
+- GIF-y w README pokazują jeszcze dawne gruszki.
+
 ## 24 grudnia 2026: nowy wygląd, Wigilia i pomoc w Roblox Studio
 
 Porównanie z commitem `cdd812a`.

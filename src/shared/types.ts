@@ -106,6 +106,27 @@ export function modelName(id: string): string {
   return `${family.charAt(0).toUpperCase()}${family.slice(1)}${version ? ` ${version.replace('-', '.')}` : ''}`
 }
 
+/** Jak duże zadanie może zrobić postać bez przerwy. Kwota to szacunek SDK, a nie opłata, więc ekran pokazuje tylko nazwy. */
+export const TASK_SIZES = ['small', 'normal', 'big'] as const
+export type TaskSize = (typeof TASK_SIZES)[number]
+export const TASK_BUDGET: Record<TaskSize, number> = { small: 1, normal: 3, big: 10 }
+
+/** Przy tylu procentach limitu planu postacie robią przerwę. */
+export const PAUSE_LEVELS = [70, 80, 90] as const
+export type PauseLevel = (typeof PAUSE_LEVELS)[number]
+
+export interface UsageRules {
+  size: TaskSize
+  /** Null: bez przerwy, aż do końca limitu. */
+  pauseAt: PauseLevel | null
+}
+
+/** size: duże zadanie, plan: limit planu doszedł do progu z ustawień. */
+export type PauseReason = 'size' | 'plan'
+
+/** To wysyła przycisk po przerwie. */
+export const CONTINUE = 'Kontynuuj'
+
 export interface ChatMessage {
   id: number
   /** me: użytkownik, tree: polecenie od Jesiona, god: rozkaz od Gruszko BOGA, agent: ta postać, note: co aplikacja zrobiła, error: problem */
@@ -140,6 +161,8 @@ export interface AgentState {
   usedModel: string | null
   /** Jak skończyło się ostatnie zadanie. Od tego zależy, czy gruszka świętuje. */
   outcome: 'none' | 'done' | 'stopped' | 'error'
+  /** Przerwa, po której o dalszej pracy decyduje użytkownik. */
+  paused: PauseReason | null
 }
 
 /** Ogród to jeden projekt: folder i własne rozmowy. */
@@ -295,6 +318,7 @@ export interface AppState {
   lookKey: string | null
   /** Automatyczne zezwalanie: postacie w ogrodach nie pytają o zgodę. */
   autoAllow: boolean
+  usage: UsageRules
   layout: Layout
   talk: Talk | null
   /** Folder, w którym leżą projekty. */
@@ -475,6 +499,7 @@ export interface GardenApi {
   stop(who: ActorId): Promise<void>
   setGodMode(mode: GodMode): Promise<void>
   setAutoAllow(on: boolean): Promise<void>
+  setUsage(rules: Partial<UsageRules>): Promise<void>
   readGit(): Promise<GitInfo[]>
   commit(path: string, message: string): Promise<Result<string>>
   push(path: string): Promise<Result<string>>

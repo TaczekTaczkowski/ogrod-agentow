@@ -207,6 +207,8 @@ Pamięć leży w `%APPDATA%\Ogród agentów\pamiec`. Bożek po ponownym uruchomi
 - Gruszki korzystają z limitu Twojego planu Claude, tego samego co czat na claude.ai.
 - Aplikacja usuwa klucze API ze swojego środowiska i zatrzymuje gruszki, gdy limit się skończy.
 - „Zużycie (szacunek)” to orientacyjna wartość, a nie rachunek.
+- Przy dużym zadaniu postać robi przerwę i pyta: „Kontynuuj” albo „Zakończ”. To ochrona limitu, a nie opłata.
+- Przerwa przychodzi też, gdy zużycie planu dojdzie do 80%. Oba progi zmienisz w **Menu > Ustawienia > Zużycie planu**.
 - Dla pewności sprawdź na claude.ai w **Settings > Usage**, czy **Usage credits** są wyłączone.
 
 ## Aktualizacja
@@ -251,6 +253,7 @@ Dołączone skille pochodzą z publicznych repozytoriów, a ich licencje są w `
 
 Paczka zmienia wygląd aplikacji, podobnie jak texture pack w grze. To zwykły folder z obrazkami PNG i ustawieniami, bez żadnego kodu. Znajdziesz je w menu, w **Paczki grafik**.
 
+- **Retro look:** dołączona do aplikacji. Przywraca gruszki i taczki z pierwszej wersji ogrodu. Leży w `paczki/retro-look`.
 - **Zrób własną:** kliknij „Nowa z domyślnych”. Aplikacja zapisze obecne grafiki w nowym folderze i go otworzy. Przerób obrazki, włącz paczkę i po każdym zapisie wróć do okna aplikacji, a zmiany same się pokażą. Rozmiary i ustawienia opisuje `CZYTAJ.txt` w tym folderze.
 - **Podziel się:** wyślij cały folder paczki. Druga osoba klika „Wczytaj folder”.
 - **Zmień tylko część:** poza `pack.json` każdy plik można usunąć, wtedy zostaje domyślna grafika.

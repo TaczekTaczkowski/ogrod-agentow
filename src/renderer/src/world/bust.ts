@@ -9,31 +9,60 @@ export const BUST = { small: 18, big: 36 }
 const M = 9
 
 const HATS: Record<PearId | 'god', (c: Ctx, px: number) => void> = {
+  // Niebieska opaska i ruda broda z warkoczami
   klapsa(c, px) {
-    disc(c, '#ffcb47', M, 6, 4.5, 3.5)
-    box(c, '#ffe391', M - 2.5, 3.5, 1, 2)
-    box(c, '#ffcb47', M - 5.5, 6, 11, 1)
-    box(c, '#c9761d', M - 5.5, 7, 11, px)
+    box(c, '#3a7fb8', M - 4, 6, 8, 1.5)
+    box(c, '#57aee0', M - 4, 6, 6, px)
+    box(c, '#2c5788', M + 2.5, 6.5, 1.5, 1)
+    box(c, '#3a7fb8', M + 4, 5.5, 2, 1)
+    box(c, '#2c5788', M + 4, 7, 1.5, 1)
+    for (let y = 0; y < 4.5; y += px) box(c, y < px ? '#ffcb47' : '#f0a52c', M - 4 + y * 0.6, 12.5 + y, 8 - y * 1.2, px)
+    box(c, '#c9761d', M + 1.5, 13.5, px, 2)
+    box(c, '#c9761d', M - 2, 13.5, px, 2)
   },
+  // Kaptur z opadającym czubkiem
   lukasowka(c, px) {
-    disc(c, '#a56c40', M, 6, 4.5, 3)
-    box(c, '#cc9558', M - 3.5, 4.5, 7, px)
-    box(c, '#7d4c2e', M - 6, 6, 12, 1)
+    disc(c, '#3a7fb8', M, 6.5, 5, 4)
+    box(c, '#3a7fb8', M + 3, 3, 3, 2)
+    box(c, '#2c5788', M + 5, 4.5, 1.5, 1.5)
+    for (const side of [-1, 1]) box(c, side < 0 ? '#3a7fb8' : '#2c5788', side < 0 ? M - 5.5 : M + 3.5, 7, 2, 8)
+    box(c, '#57aee0', M - 4, 4, 1, 3)
+    box(c, '#57aee0', M - 2.5, 3, 2, px)
+    box(c, '#a56c40', M - 3.5, 7, 7, px)
+    box(c, '#ffcb47', M - 1, 15, 2, 1.5)
+    box(c, '#4a9640', M - 0.5, 15.5, 1, px)
   },
+  // Kapelusz z rondem i piórem, i wąsik
   faworytka(c, px) {
-    disc(c, '#c94c3a', M - 0.5, 5.5, 5.5, 2)
-    disc(c, '#ef6a50', M - 1.5, 5, 3.5, 1)
-    box(c, '#8f3029', M - 3.5, 7, 7, px)
+    box(c, '#c94c3a', M - 3.5, 3.5, 7, 3)
+    box(c, '#ef6a50', M - 3.5, 3.5, 2, 3)
+    box(c, '#c94c3a', M - 7, 6.5, 14, 1.5)
+    box(c, '#ffcb47', M - 3.5, 6, 7, px)
+    line(c, '#2e949b', M + 3, 5, M + 6.5, 1.5, 1.5)
+    box(c, '#9be3d8', M + 6, 1, 1.5, 1)
+    for (const side of [-1, 1]) box(c, INK, M + side * 1.5 - 0.5, 11.5, 1, px)
   },
-  konferencja(c) {
-    for (const side of [-1, 1]) disc(c, '#ef6a50', M + side * 2, 15.5, 1.5, 1)
-    box(c, '#c94c3a', M - 0.5, 15, 1, 1)
-  },
-  pestka(c) {
-    for (const [x, color] of [[-3, '#fffaea'], [0, '#ff8f70'], [3, '#ffcb47']] as const) {
-      disc(c, '#4a9640', M + x + 1.5, 6.5, 1.5, 1)
-      box(c, color, M + x - 1, 5.5, 2, 2)
+  // Kapelusz maga i siwa broda
+  konferencja(c, px) {
+    for (let y = 0; y < 6; y += px) {
+      box(c, '#1f6a78', M - 0.5 - y * 0.65 + (6 - y) * 0.35, y + 0.5, 1.5 + y * 1.1, px)
+      box(c, '#2e949b', M - 0.5 - y * 0.65 + (6 - y) * 0.35, y + 0.5, 0.5 + y * 0.45, px)
     }
+    box(c, '#1f6a78', M + 2, 0.5, 2, 1)
+    box(c, '#1f6a78', M - 7, 6.5, 14, 1.5)
+    box(c, '#56c2bd', M - 7, 6.5, 14, px)
+    box(c, '#ffcb47', M - 4, 5.5, 8, 1)
+    box(c, '#ffe391', M, 2.5, 1, 1)
+    for (let y = 0; y < 5.5; y += px) box(c, '#fffaea', M - 4 + y * 0.6, 12 + y, 8 - y * 1.2, px)
+    box(c, '#d9cdbb', M + 1, 14, px, 2)
+  },
+  // Korona
+  pestka(c, px) {
+    box(c, '#ffcb47', M - 4, 5, 8, 2)
+    for (const x of [-4, -0.5, 3]) box(c, '#ffcb47', M + x, 3, 1, 2)
+    box(c, '#ffe391', M - 4, 5, 8, px)
+    for (const x of [-4, -0.5, 3]) box(c, '#57aee0', M + x, 2, 1, 1)
+    box(c, '#ef6a50', M - 0.5, 5.5, 1, 1)
   },
   bozek(c, px) {
     box(c, '#c9761d', M - 3.5, 6.5, 7, 1.5)
@@ -54,8 +83,9 @@ const HATS: Record<PearId | 'god', (c: Ctx, px: number) => void> = {
 
 function pear(c: Ctx, id: PearId | 'god', px: number): void {
   const { skin, dye } = id === 'god' ? { skin: '#ffcb47', dye: (color: string) => color } : skinOf(id)
-  box(c, '#7d4c2e', M - 0.5, 1, 1, 4)
-  if (id !== 'faworytka') {
+  // Ogonek widać tylko bez kapelusza
+  if (id === 'klapsa' || id === 'bozek' || id === 'god') {
+    box(c, '#7d4c2e', M - 0.5, 1, 1, 4)
     box(c, '#4a9640', M + 1, 1.5, 4, 1.5)
     box(c, '#a9d65c', M + 1, 1.5, 3, px)
   }
@@ -72,9 +102,9 @@ function pear(c: Ctx, id: PearId | 'god', px: number): void {
     box(c, INK, x, 9, 1.5, 2.5)
     box(c, '#fffaea', x, 9, px, 1)
     box(c, id === 'klapsa' ? '#ef6a50' : '#ff8f70', x + side * 1.5, 11.5, 1.5, 1)
-    if (id === 'konferencja' && px < 1) for (const dy of [-1, 3]) box(c, INK, x - 0.5, 9 + dy, 2.5, px)
+    if (id === 'konferencja' && px < 1) for (const dy of [-1, 3]) box(c, '#ffcb47', x - 0.5, 9 + dy, 2.5, px)
   }
-  if (id !== 'god') box(c, INK, M - 1, 12, 2, px)
+  if (id !== 'god') box(c, INK, M - 1, id === 'klapsa' || id === 'konferencja' ? 13.5 : 12.5, 2, px)
 }
 
 /** Jesion: mądra twarz w korze, liście nad czołem i po bokach, broda z mchu. */

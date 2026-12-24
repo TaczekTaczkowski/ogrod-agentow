@@ -5,6 +5,7 @@ import { AutoAllowAsk } from './AutoAllow'
 import { Icon, Portrait } from './Icon'
 import { NoticeList } from './Notices'
 import { PacksPanel } from './Packs'
+import { UsagePanel } from './Usage'
 
 export type Screen = 'garden' | 'planet' | 'galaxy' | 'heaven'
 
@@ -24,7 +25,7 @@ interface Props {
 
 /** Jedyne menu w aplikacji: miejsca, powiadomienia, Auto-zgoda i ustawienia. */
 export function Nav({ state, here, go, seen, onSeen, onNotice, onPlant }: Props) {
-  const [open, setOpen] = useState<'no' | 'places' | 'notices' | 'auto' | 'settings' | 'accounts' | 'packs'>('no')
+  const [open, setOpen] = useState<'no' | 'places' | 'notices' | 'auto' | 'settings' | 'accounts' | 'packs' | 'usage'>('no')
   const fresh = state.notices.filter((notice) => notice.id > seen).length
   const box = useRef<HTMLDivElement>(null)
   const garden = state.gardens.find((other) => other.path === state.active)
@@ -133,6 +134,12 @@ export function Nav({ state, here, go, seen, onSeen, onNotice, onPlant }: Props)
             </span>
             <span className="nav-label">Bożek na pulpicie</span>
           </button>
+          <button className="nav-item" onClick={() => setOpen('usage')}>
+            <span className="nav-icon">
+              <Icon name="gauge" />
+            </span>
+            <span className="nav-label">Zużycie planu</span>
+          </button>
           <button className="nav-item" onClick={() => setOpen('packs')}>
             <span className="nav-icon">
               <Icon name="brush" />
@@ -146,6 +153,11 @@ export function Nav({ state, here, go, seen, onSeen, onNotice, onPlant }: Props)
             <span className="nav-label">Konta</span>
           </button>
         </nav>
+      )}
+      {open === 'usage' && (
+        <section className="pb accounts-panel" aria-label="Zużycie planu">
+          <UsagePanel usage={state.usage} />
+        </section>
       )}
       {open === 'packs' && (
         <section className="pb accounts-panel packs" aria-label="Paczki grafik">

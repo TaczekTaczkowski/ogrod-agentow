@@ -241,7 +241,7 @@ function Main({ state, extras, guest, selectedId, setSelectedId, open, onClose, 
   const pear = agents.find((agent) => agent.id === selectedId)
   const card = pear ?? JESION
   // Prośby o zgodę widać zawsze, także gdy rozmowa jest schowana albo dotyczy kogoś innego.
-  const waiting = [JESION, ...agents].filter((other) => !(open && other.id === card.id) && state.agents[other.id].asks.length)
+  const waiting = [JESION, ...agents].filter((other) => !(open && other.id === card.id) && (state.agents[other.id].asks.length || state.agents[other.id].paused))
 
   const [gift, setGift] = useState<{ key: number; agent: AgentId } | null>(null)
   useEffect(() => {
@@ -355,11 +355,11 @@ function Main({ state, extras, guest, selectedId, setSelectedId, open, onClose, 
   )
 }
 
-/** Kto w tym ogrodzie czeka na zgodę. */
+/** Kto w tym ogrodzie czeka na zgodę albo ma przerwę. */
 function Waiting({ who, onShow }: { who: AgentCard[]; onShow: (id: SpeakerId) => void }) {
   return who.map((other) => (
     <button key={other.id} className="pb waiting" onClick={() => onShow(other.id)}>
-      {other.name} czeka na Twoją zgodę. Pokaż
+      {other.name} czeka na Twoją decyzję. Pokaż
     </button>
   ))
 }

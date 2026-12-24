@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileS
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { nativeImage, shell } from 'electron'
 import { z } from 'zod'
-import { BACKGROUND_SIZE, BACKGROUNDS, MAX_SCALE, PACK_FORMAT, PACK_IMAGES, PACK_PEARS, PLANET_MAPS, type Pack, type PackInfo, type PackList, type PackPear, type PackSource } from '../shared/packs'
+import { BACKGROUND_SIZE, BACKGROUNDS, baseOf, HERO_BOX, HERO_CART, MAX_SCALE, PACK_FORMAT, PACK_IMAGES, PACK_PEARS, PLANET_MAPS, type ImageSpec, type Pack, type PackInfo, type PackList, type PackPear, type PackSource } from '../shared/packs'
 import { GUI_FILE, GUI_FONTS, GUI_ROLES, type GuiFont } from '../shared/gui'
 import { PALETTE } from '../shared/palette'
 import { Friendly } from './github'
@@ -106,8 +106,8 @@ export class Packs {
   private stamp = ''
   private started = false
 
-  /** file: tu zapisujemy, która paczka jest włączona. */
-  constructor(readonly folder: string, private readonly file: string, private readonly onChange: (pack: Pack | null) => void) {}
+  /** builtIn: paczki dołączone do aplikacji, tylko do odczytu. file: tu zapisujemy, która paczka jest włączona. */
+  constructor(readonly folder: string, private readonly builtIn: string, private readonly file: string, private readonly onChange: (pack: Pack | null) => void) {}
 
   /** Paczka, którą mają założyć okna. */
   current(): Pack | null {
@@ -194,7 +194,8 @@ export class Packs {
 
   /** Paczka trafia do Kosza, więc da się ją odzyskać. */
   async remove(id: string): Promise<void> {
-    const folder = join(this.folder, this.known(id))
+    const folder = this.place(this.known(id))
+    if (dirname(folder) !== this.folder) throw new Friendly('Ta paczka jest częścią aplikacji.')
     this.current()
     await shell.trashItem(folder)
     if (this.active === id) this.wear(null, null, '')
@@ -213,9 +214,16 @@ export class Packs {
     this.onChange(pack)
   }
 
+  /** Najpierw paczki z aplikacji, potem dodane przez użytkownika. */
   private ids(): string[] {
-    if (!existsSync(this.folder)) return []
-    return readdirSync(this.folder, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+    const inside = (folder: string) => (existsSync(folder) ? readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name) : [])
+    return [...new Set([...inside(this.builtIn), ...inside(this.folder)])]
+  }
+
+  /** Folder paczki. Przy tej samej nazwie wygrywa paczka użytkownika. */
+  private place(id: string): string {
+    const own = join(this.folder, id)
+    return existsSync(own) ? own : join(this.builtIn, id)
   }
 
   private known(id: string): string {
@@ -241,9 +249,10 @@ export class Packs {
   }
 
   private load(id: string): Loaded {
-    const { info, pack, files } = this.read(join(this.folder, id), id)
+    const { info, pack, files } = this.read(this.place(id), id)
     const hash = createHash('sha1')
     for (const [path, data] of files) hash.update(`${path}:${data.length}:`).update(data)
+    info.builtIn = dirname(this.place(id)) !== this.folder
     return { info, pack, stamp: `${id}:${hash.digest('hex')}` }
   }
 
@@ -267,7 +276,7 @@ export class Packs {
       files.set(MANIFEST, data)
       return value
     })
-    if (!manifest) return { info: { id, name: basename(folder), author: '', about: '', icon: null, broken: true, problems }, pack: null, files }
+    if (!manifest) return { info: { id, name: basename(folder), author: '', about: '', icon: null, builtIn: false, broken: true, problems }, pack: null, files }
 
     const pack: Pack = { palette: {}, pears: {}, noWheel: [], images: {}, background: null, gui: null, fonts: {} }
     for (const [name, skin] of Object.entries(manifest.gruszki)) {
@@ -341,12 +350,16 @@ export class Packs {
       files.set(ICON, data)
       return new Uint8Array(data)
     })
-    return { info: { id, name: manifest.nazwa, author: manifest.autor, about: manifest.opis, icon, broken: false, problems }, pack, files }
+    return { info: { id, name: manifest.nazwa, author: manifest.autor, about: manifest.opis, icon, builtIn: false, broken: false, problems }, pack, files }
   }
 }
 
-const sizeFits = ({ width, height }: { width: number; height: number }) => (w: number, h: number) =>
-  w % width === 0 && w / width <= MAX_SCALE && h * width === w * height && w > 0 ? null : `ma rozmiar ${w}x${h}, a powinien mieć ${width}x${height} albo wielokrotność, najwięcej ${MAX_SCALE} razy`
+const sizeFits = (spec: ImageSpec) => (w: number, h: number) => {
+  const base = baseOf(spec, w, h)
+  if (base && w / base[0] <= MAX_SCALE) return null
+  const sizes = [`${spec.width}x${spec.height}`, ...(spec.hero ? [spec.hero.join('x')] : [])].join(' lub ')
+  return `ma rozmiar ${w}x${h}, a powinien mieć ${sizes} albo wielokrotność, najwięcej ${MAX_SCALE} razy`
+}
 const iconFits = (w: number, h: number) => (w > 0 && h > 0 && w <= ICON_MAX && h <= ICON_MAX ? null : `ikonka może mieć najwięcej ${ICON_MAX}x${ICON_MAX}`)
 
 const backgroundFits = (w: number, h: number) => {
@@ -371,28 +384,32 @@ const GUIDE = `JAK ZROBIĆ WŁASNĄ PACZKĘ
    zapisz w plikach LICENCJA-<nazwa>.txt.
 
 OBRAZKI
-gruszki/<imię>/cialo.png          124x116  tułów z ubraniem, bez rąk, butów i twarzy
+gruszki/<imię>/cialo.png          ${HERO_BOX}x${HERO_BOX}  tułów z ubraniem, bez rąk, butów i twarzy (bożek: 124x116)
 gruszki/<imię>/but.png            24x24    jeden but, użyty dwa razy
 gruszki/<imię>/portret.png        36x36    duży portret w rozmowie
 gruszki/<imię>/portret-maly.png   18x18    mały portret na przyciskach
-taczki/<imię>.png                 76x92    taczka z ładunkiem, bez koła
+taczki/<imię>.png                 ${HERO_CART.join('x')}  taczka z ładunkiem, bez koła (bozek: 76x92)
 pack.png                          do 256x256, ikonka na liście paczek
 tlo.jpg albo tlo.png              tło ogrodu, od 640x400 do 4096x4096, najwięcej 12 MB
                                   Nie ma go w tym folderze, bo domyślne tło rysuje kod.
                                   Wypełnia cały ogród: trzyma się dołu i środka, a boki
                                   albo górę może przyciąć. Najlepiej wygląda z łąką na dole.
 
+STARSZE PACZKI
+Mniejsze gruszki, z ciałem 124x116 i taczką 76x92, dalej działają. Wszystkie obrazki
+jednej gruszki muszą mieć ten sam wymiar: albo duży, albo mały.
+
 WYŻSZA ROZDZIELCZOŚĆ
-Każdy obrazek może być 2, 3 i tak dalej aż do ${MAX_SCALE} razy większy, na przykład cialo.png 496x464.
+Każdy obrazek może być 2, 3 i tak dalej aż do ${MAX_SCALE} razy większy, na przykład cialo.png 704x704.
 Aplikacja rysuje wtedy w pełnej ostrości ekranu, więc nadaje się to na zdjęcia i grafikę 3D.
 
 DODATKI (nie ma ich w tym folderze, bo domyślnie rysuje je kod)
-gruszki/<imię>/oczy.png               124x116  gałki oczne. Leżą POD ciałem i patrzą na kursor,
+gruszki/<imię>/oczy.png               jak ciało  gałki oczne. Leżą POD ciałem i patrzą na kursor,
                                                więc w cialo.png zostaw przezroczyste otwory.
-gruszki/<imię>/cialo-mrugniecie.png   124x116  zamknięte oczy
-gruszki/<imię>/cialo-krzyk.png        124x116  otwarte usta: gdy się cieszy, mówi albo ktoś ją niesie
-gruszki/<imię>/reka-lewa.png          124x116  ręka za ciałem
-gruszki/<imię>/reka-prawa.png         124x116  ręka przed ciałem, trzyma taczkę
+gruszki/<imię>/cialo-mrugniecie.png   jak ciało  zamknięte oczy
+gruszki/<imię>/cialo-krzyk.png        jak ciało  otwarte usta: gdy się cieszy, mówi albo ktoś ją niesie
+gruszki/<imię>/reka-lewa.png          jak ciało  ręka za ciałem
+gruszki/<imię>/reka-prawa.png         jak ciało  ręka przed ciałem, trzyma taczkę
 taczki/kolo.png                       24x24    koło do wszystkich taczek, aplikacja je obraca
 jesion/drzewo.png                     500x350  całe drzewo. Ziemia jest 40 pikseli nad dolnym brzegiem.
 jesion/drzewo-mrugniecie.png, drzewo-krzyk.png, oczy.png    500x350, tak jak u gruszek
