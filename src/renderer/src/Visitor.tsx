@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AppState } from '../../shared/types'
 import type { Screen } from './Nav'
 import { BODY, Idol, IDOL } from './world/idol'
-import { grid } from './world/pixel'
+import { smoothly } from './world/pixel'
 import { MIN_HEIGHT } from './world/world'
 
 interface Spot {
@@ -13,14 +13,16 @@ interface Spot {
 }
 
 /** Na ziemi i na ramieniu ma stałe miejsce, a w kosmosie dryfuje i powoli się obraca. */
-function spotOf(screen: Screen, width: number, height: number, t: number, crowded: boolean): Spot {
+function spotOf(screen: Screen, width: number, height: number, t: number, crowded: boolean, feast: boolean): Spot {
+  // W Wigilię stoi obok stołu, a nie przed nim.
+  if (screen === 'garden' && feast) return { x: Math.min(width / 2 + 330, width - 60), y: Math.max(height, MIN_HEIGHT) - 84 }
   if (screen === 'garden') return { x: width * (crowded ? 0.335 : 0.53), y: Math.max(height, MIN_HEIGHT) - 104 }
   const [ax, ay] = screen === 'galaxy' ? [0.36, 0.26] : [0.4, 0.3]
   return { x: width * (0.5 + ax * Math.sin(t * 0.1 + 2.2)), y: height * (0.56 + ay * Math.sin(t * 0.17 + 0.6)), turn: t * 9 + Math.sin(t * 0.5) * 14 }
 }
 
 /** Bożek na ekranie aplikacji: dołącza do gruszek, lata w kosmosie albo siada Gruszko BOGU na ramieniu. */
-export function Visitor({ state, screen, follow, open, onClick }: { state: AppState; screen: Screen; follow?: () => Spot | null; open: boolean; onClick: () => void }) {
+export function Visitor({ state, screen, feast, follow, open, onClick }: { state: AppState; screen: Screen; feast: boolean; follow?: () => Spot | null; open: boolean; onClick: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const body = useRef<HTMLButtonElement>(null)
   const idol = useRef<Idol | null>(null)
@@ -30,6 +32,8 @@ export function Visitor({ state, screen, follow, open, onClick }: { state: AppSt
   const { visiting, planted, god, bozek, gardens } = state
   const crowded = useRef(planted)
   crowded.current = planted
+  const party = useRef(feast)
+  party.current = feast
   const latest = useRef(follow)
   latest.current = follow
 
@@ -45,12 +49,12 @@ export function Visitor({ state, screen, follow, open, onClick }: { state: AppSt
       const button = body.current
       if (!button?.parentElement) return // ekran właśnie się zmienia
       const { clientWidth, clientHeight } = button.parentElement
-      made.range = crowded.current ? 24 : 110
+      made.range = party.current ? 10 : crowded.current ? 24 : 110
       const t = made.still ? 20 : performance.now() / 1000
-      const spot = latest.current?.() ?? spotOf(screen, clientWidth, clientHeight, t, crowded.current)
-      // Obraca się rysunek w środku, a płótno zawsze leży równo na siatce
+      const spot = latest.current?.() ?? spotOf(screen, clientWidth, clientHeight, t, crowded.current, party.current)
+      // Obraca się rysunek w środku, a płótno przesuwa się co piksel ekranu
       made.drift = ((spot.turn ?? 0) * Math.PI) / 180
-      button.style.transform = `translate(${grid(spot.x - walked - (BODY.w * zoom) / 2)}px, ${grid(spot.y - BODY.h * zoom + (made.place === 'sit' ? 11.2 : 0))}px)`
+      button.style.transform = `translate(${smoothly(spot.x - walked - (BODY.w * zoom) / 2)}px, ${smoothly(spot.y - BODY.h * zoom + (made.place === 'sit' ? 11.2 : 0))}px)`
     }
     move()
     return () => {

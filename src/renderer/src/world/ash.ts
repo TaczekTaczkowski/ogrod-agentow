@@ -224,6 +224,8 @@ export interface AshPose {
   lookX: number
   lookY: number
   still: boolean
+  /** Pod drzewem leży śnieg. */
+  snow?: boolean
 }
 
 /** x: środek pnia, foot: poziom ziemi. Oczy są 36 jednostek nad ziemią. */
@@ -249,7 +251,10 @@ export function drawAsh(ctx: Ctx, x: number, foot: number, t: number, theme: num
   const chuckle = mood === 'laugh' ? Math.sin(t * 16) * 0.4 : 0
   const top = foot - 100
 
-  blit(ctx, ground, x - CX, foot - 20)
+  if (pose.snow) {
+    disc(ctx, '#57aee0', x, foot + 2, 70, 11)
+    disc(ctx, '#8fd6f2', x, foot + 1, 66, 9)
+  } else blit(ctx, ground, x - CX, foot - 20)
   blit(ctx, back, x - CX - wind * 0.6, top + 1)
   blit(ctx, trunk, x - CX, foot - FOOT)
   drawFace(ctx, x, foot - EYES, t, theme, pose, beard, chuckle)

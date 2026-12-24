@@ -1,16 +1,16 @@
 import { AGENT_IDS, type AgentId, type AgentState, type SpeakerId } from '../../../shared/types'
 import { drawAsh, type AshMood } from './ash'
-import { Backdrop } from './backdrop'
+import { Backdrop, WINTER } from './backdrop'
 import { drawCart } from './cart'
+import { drawBox, drawChair, drawDusk, drawGift, drawHat, drawLights, drawSnow, drawTable, drawWafer, edgeOf, seats } from './feast'
 import { gleam, prop, sleek } from './prop'
 import { emote, RESTS, WORK, type Emit, type Particle } from './jobs'
 import { drawPear, type Pose } from './pear'
-import { density, onSkin, skin } from './skin'
+import { density, fluid, onSkin, skin } from './skin'
 import { SILLY, SILLY_KINDS, type Silly, type Trick } from './silly'
 import { drawSquirrel, squirrelAt } from './squirrel'
-import { box, disc, FINE, fit, layer, pen, PX, RES, SCALE, snap, softShadow, tint, turned, type Ctx } from './pixel'
+import { box, disc, due, FINE, fit, glide, layer, moved, pen, PX, RES, SCALE, snap, softShadow, tint, turned, type Ctx } from './pixel'
 
-const FPS = 24
 const SPRITE_W = 68
 /** Jednostka postaci to 0,8 jednostki sceny, a piksel jest wszędzie ten sam. */
 export const PEAR_SCALE = FINE / RES
@@ -18,8 +18,11 @@ export const PEAR_SCALE = FINE / RES
 const REACH = { left: 60, top: 60, width: 200, height: 130 }
 /** Najmniejsza wysokość sceny w pikselach ekranu. */
 export const MIN_HEIGHT = 760
-const CELEBRATE = 3.2
+/** Sześć pełnych podskoków, więc kończy na ziemi. */
+const CELEBRATE = Math.PI
 const REST = 40
+/** Jak szybko przyspiesza upuszczona gruszka. */
+const GRAVITY = 260
 
 type Status = Pick<AgentState, 'status' | 'outcome'>
 type IdleAction = 'none' | 'look' | 'hop' | 'stroll' | 'hum' | 'chat' | 'doze' | Silly
@@ -43,7 +46,17 @@ interface Actor {
   dx: number
   dy: number
   vy: number
+  /** Droga do wigilijnego stołu: 0 w ogrodzie, 1 na krześle. */
+  seat: number
+  /** Gdzie i jak stoi teraz. Goni pozę, więc między zajęciami nic nie przeskakuje. */
+  now: { x: number; y: number; cart: number; bob: number; look: number }
 }
+
+/** Co się dzieje przy wigilijnym stole. */
+export type Cheer = 'wafer' | 'thanks' | 'gifts'
+/** Co ile sekund spadają kolejne prezenty i kiedy się otwierają. */
+const DROP = 0.25
+const OPEN = 2
 
 export interface Spot {
   x: number
@@ -81,14 +94,21 @@ export class World {
   private backdrop: Backdrop | null = null
   private stage = layer(REACH.width, REACH.height, FINE)
   private size = { width: 0, height: 0 }
-  /** Ile pikseli płótna ma piksel gry. */
+  /** Ile razy gęściej od pikseli gry rysuje paczka. */
   private dense = 1
+  /** Ile pikseli płótna ma piksel gry. Ruch jest co piksel płótna. */
+  private zoom = 1
+  /** Ile trwała ostatnia klatka. */
+  private step = 0
   private particles: Particle[] = []
   private flights: Array<{ id: AgentId; since: number }> = []
   private pointer = { x: -999, y: -999 }
   private mood: AshMood = 'idle'
   private moodUntil = 0
   private nextMood = 6
+  private feast = false
+  private cheer: { kind: Cheer; since: number } | null = null
+  private speaker: { who: SpeakerId; until: number } | null = null
   private frame = 0
   private last = 0
   private stopped = false
@@ -109,11 +129,12 @@ export class World {
     AGENT_IDS.forEach((id, i) =>
       this.actors.set(id, {
         id, status: 'idle', mode: 'idle', since: 0, action: 'none', actionSince: 0,
-        nextAction: 2 + i * 1.7, poked: -9, held: false, dx: 0, dy: 0, vy: 0
+        nextAction: 2 + i * 1.7, poked: -9, held: false, dx: 0, dy: 0, vy: 0, seat: 0,
+        now: { x: 0, y: 0, cart: 0, bob: 0, look: 0 }
       })
     )
     this.syncActors(true)
-    if (this.still) this.draw(1.2, 0)
+    if (this.still) this.draw(1.2)
     else this.frame = requestAnimationFrame(this.loop)
   }
 
@@ -127,11 +148,13 @@ export class World {
     this.size = { width, height }
     if (!width || !height) return
     const dense = density()
-    if (dense !== this.dense) this.stage = layer(REACH.width, REACH.height, FINE, dense)
+    const zoom = fluid()
+    if (dense !== this.dense || zoom !== this.zoom) this.stage = layer(REACH.width, REACH.height, FINE, dense, zoom)
     this.dense = dense
-    fit(this.ctx, width, height, dense)
-    fit(this.top, width, height, dense)
-    this.top.setTransform(dense, 0, 0, dense, 0, 0)
+    this.zoom = zoom
+    fit(this.ctx, width, height, dense, zoom)
+    fit(this.top, width, height, dense, zoom)
+    this.top.setTransform(zoom, 0, 0, zoom, 0, 0)
     this.backdrop = null
     this.redraw()
   }
@@ -146,7 +169,7 @@ export class World {
     this.latest = agents
     this.syncActors(switched)
     const seed = this.actors.get('pestka')
-    if (sprouting && seed) this.enter(seed, 'sprout')
+    if (sprouting && seed && !this.still) this.enter(seed, 'sprout')
     this.redraw()
   }
 
@@ -173,13 +196,16 @@ export class World {
     this.redraw()
   }
 
-  drop(id: AgentId): void {
+  /** Puszcza gruszkę. Zwraca, za ile sekund uderzy o ziemię, albo 0, gdy nie spada. */
+  drop(id: AgentId): number {
     const actor = this.actors.get(id)
-    if (!actor) return
+    if (!actor) return 0
     actor.held = false
     actor.vy = 0
+    const fall = actor.dy < -8 ? Math.sqrt((-2 * actor.dy) / GRAVITY) : 0
     if (this.still) actor.dx = actor.dy = 0
     this.redraw()
+    return fall
   }
 
   /** Światełko leci od Jesiona do gruszki. */
@@ -194,17 +220,49 @@ export class World {
     this.redraw()
   }
 
+  /** Zaczyna albo kończy Wigilię. Do stołu siadają tylko te, które nie pracują. */
+  party(on: boolean): void {
+    if (on === this.feast) return
+    this.feast = on
+    this.cheer = null
+    this.backdrop = null
+    this.redraw()
+  }
+
+  celebrate(kind: Cheer): void {
+    this.cheer = { kind, since: this.now() }
+    this.redraw()
+  }
+
+  /** Ta postać teraz mówi, więc rusza buzią. */
+  speak(who: SpeakerId, seconds: number): void {
+    this.speaker = { who, until: this.now() + seconds }
+    if (who === 'jesion') this.jesion('talk', seconds)
+  }
+
   private now(): number {
     return this.still ? 1.2 : performance.now() / 1000
   }
 
   private spot(id: SpeakerId): Spot {
-    const units = RES * this.dense
-    return layout((this.canvas.width / units) * SCALE, (this.canvas.height / units) * SCALE)[id]
+    const units = RES * this.zoom
+    const [w, h] = [this.canvas.width / units, this.canvas.height / units]
+    const home = layout(w * SCALE, h * SCALE)[id]
+    const part = id === 'jesion' ? 0 : (this.actors.get(id)?.seat ?? 0)
+    if (!part || id === 'jesion') return home
+    const chair = seats(w, h, this.planted)[id]
+    const p = part * part * (3 - 2 * part)
+    return { x: home.x + (chair.x - home.x) * p, y: home.y + (chair.y - home.y) * p }
+  }
+
+  private seated(actor: Actor): boolean {
+    return this.feast && actor.status === 'idle' && (actor.id !== 'pestka' || this.planted)
   }
 
   private redraw(): void {
-    if (this.still && this.actors.size) this.draw(1.2, 0)
+    if (!this.still || !this.actors.size) return
+    for (const actor of this.actors.values()) actor.seat = this.seated(actor) ? 1 : 0
+    this.draw(1.2)
   }
 
   private emit: Emit = (p) => {
@@ -238,22 +296,25 @@ export class World {
     if (this.stopped) return
     this.frame = requestAnimationFrame(this.loop)
     const delta = (time - this.last) / 1000
-    if (delta < 1 / FPS - 0.004) return
+    if (!due(delta * 1000)) return
     this.last = time
-    this.think(this.now(), Math.min(delta, 0.1))
-    this.draw(this.now(), Math.min(delta, 0.1))
+    this.step = Math.min(delta, 0.1)
+    this.think(this.now(), this.step)
+    this.draw(this.now())
   }
 
   /** Wymyśla, co postacie robią z nudów. */
   private think(t: number, delta: number): void {
     for (const actor of this.actors.values()) {
       const age = t - actor.since
+      const goal = this.seated(actor) ? 1 : 0
+      if (actor.seat !== goal) actor.seat = goal ? Math.min(1, actor.seat + delta / 2.4) : Math.max(0, actor.seat - delta / 1.6)
       if (actor.mode === 'celebrate' && age > CELEBRATE) this.enter(actor, 'rest')
       else if (actor.mode === 'rest' && age > REST) this.enter(actor, 'idle')
       else if (actor.mode === 'sad' && age > 14) this.enter(actor, 'idle')
       else if (actor.mode === 'sprout' && age > 2.6) this.enter(actor, 'celebrate')
 
-      if (actor.mode === 'idle' && t > actor.nextAction) {
+      if (actor.mode === 'idle' && !actor.seat && !goal && t > actor.nextAction) {
         const actions: IdleAction[] = ['look', 'hop', 'stroll', 'stroll', 'hum', 'chat', this.theme === 2 ? 'doze' : 'look']
         // Bez pracy głównie się wygłupia. Swoim fachem zajmuje się tylko wtedy, gdy agentka naprawdę pracuje.
         const silly = SILLY_KINDS.filter((kind) => ![...this.actors.values()].some((other) => other.action === kind))
@@ -268,7 +329,7 @@ export class World {
       }
       if (!actor.held && (actor.dx || actor.dy)) {
         if (actor.dy < 0) {
-          actor.vy += 260 * delta
+          actor.vy += GRAVITY * delta
           actor.dy += actor.vy * delta
           if (actor.dy >= 0) {
             const spot = this.spot(actor.id)
@@ -299,25 +360,29 @@ export class World {
     this.particles = this.particles.filter((p) => p.life > 0)
   }
 
-  private draw(t: number, _delta: number): void {
+  private draw(t: number): void {
     const { ctx, canvas } = this
     if (!canvas.width || !canvas.height) return
-    this.backdrop ??= new Backdrop(canvas.width / RES / this.dense, canvas.height / RES / this.dense, this.theme)
+    this.backdrop ??= new Backdrop(canvas.width / RES / this.zoom, canvas.height / RES / this.zoom, this.feast ? WINTER : this.theme)
     // Własne tło leży pod płótnem, więc zostawiamy przezroczyste miejsce.
     if (skin()?.background) ctx.clearRect(0, 0, canvas.width, canvas.height)
     else this.backdrop.drawBehind(ctx, t)
+    const [wide, tall] = [canvas.width / RES / this.zoom, canvas.height / RES / this.zoom]
+    if (this.feast && skin()?.background) drawDusk(ctx, wide, tall)
 
     const tree = this.spot('jesion')
     const status = this.latest?.jesion.status
     const seen = this.pointer.x > -900
     const reach = (value: number, range: number) => (seen ? Math.max(-1, Math.min(1, value / range)) : 0)
-    drawAsh(ctx, tree.x, tree.y, t, this.theme, {
+    drawAsh(ctx, tree.x, tree.y, t, this.feast ? 2 : this.theme, {
       mood: status === 'working' && this.mood !== 'talk' ? 'think' : this.mood,
       blink: t % 4.3 < 0.15,
       lookX: reach(this.pointer.x - tree.x, 60),
       lookY: reach(this.pointer.y - (tree.y - 36), 60),
-      still: this.still
+      still: this.still,
+      snow: this.feast
     })
+    if (this.feast) drawLights(ctx, tree.x, tree.y, t)
 
     const { top, overlay } = this
     top.clearRect(0, 0, overlay.width, overlay.height)
@@ -330,11 +395,33 @@ export class World {
     overlay.classList.toggle('lifted', order.some((actor) => lifted(actor)))
     const { side, facing, frame, hop } = squirrelAt(t)
     const [sx, sy] = [tree.x + side * 47, tree.y + 13]
-    this.stamp({ x: sx - SPRITE_W / 2, y: sy - 38 }, 0, 0, (ctx) => {
-      this.shadow(ctx, sx, sy, 8)
-      drawSquirrel(ctx, sx, sy - hop, facing, frame)
-    })
-    for (const actor of order) this.drawActor(actor, t)
+    this.stamp({ x: sx - SPRITE_W / 2, y: sy - 38 }, 0, 0, (ctx) =>
+      moved(ctx, sx, 0, () => {
+        this.shadow(ctx, 0, sy, 8)
+        drawSquirrel(ctx, 0, sy - hop, facing, frame)
+      })
+    )
+    if (!this.feast) for (const actor of order) this.drawActor(actor, t)
+    else {
+      const guests = order.filter((actor) => actor.seat > 0.5 && !lifted(actor))
+      for (const actor of guests) this.drawActor(actor, t, 'cart')
+      for (const actor of order) if (actor.seat <= 0.5 && !lifted(actor)) this.drawActor(actor, t)
+      const chair = seats(wide, tall, this.planted).gosc
+      // Nogi chowają się za obrusem, także przy podskokach.
+      this.top.save()
+      this.top.beginPath()
+      this.top.rect(0, 0, wide * RES, edgeOf(tall) * RES)
+      this.top.clip()
+      this.onTop((ctx) => drawChair(ctx, chair.x, chair.y))
+      for (const actor of guests) if (actor.seat === 1) this.drawActor(actor, t, 'pear')
+      this.top.restore()
+      for (const actor of guests) if (actor.seat < 1) this.drawActor(actor, t, 'pear')
+      this.onTop((ctx) => {
+        drawTable(ctx, wide, tall, t)
+        this.drawGifts(ctx, guests, tall, t)
+      })
+      for (const actor of order) if (lifted(actor)) this.drawActor(actor, t)
+    }
     this.drawFlights(t)
     for (const p of this.particles) {
       top.fillStyle = tint(p.color)
@@ -345,9 +432,41 @@ export class World {
         top.fill()
         continue
       }
-      top.fillRect(Math.round(p.x * RES), Math.round(p.y * RES), Math.max(2, Math.round(p.size * 2)), Math.max(2, Math.round(p.size * 2)))
+      top.fillRect(this.near(p.x * RES), this.near(p.y * RES), Math.max(2, Math.round(p.size * 2)), Math.max(2, Math.round(p.size * 2)))
     }
     this.backdrop.drawInFront(ctx, t)
+    if (this.feast) this.onTop((ctx) => drawSnow(ctx, wide, tall, t))
+  }
+
+  /** Najbliższy piksel płótna, liczony w pikselach gry. */
+  private near(value: number): number {
+    return Math.round(value * this.zoom) / this.zoom
+  }
+
+  /** Rysuje na płótnie postaci w jednostkach sceny. */
+  private onTop(paint: (ctx: Ctx) => void): void {
+    this.top.save()
+    this.top.scale(RES, RES)
+    paint(this.top)
+    this.top.restore()
+  }
+
+  /** Prezenty spadają przed stół, podskakują i pękają. */
+  private drawGifts(ctx: Ctx, guests: Actor[], tall: number, t: number): void {
+    if (this.cheer?.kind !== 'gifts' || this.still) return
+    guests.forEach((actor, i) => {
+      const age = t - this.cheer!.since - i * DROP
+      const x = this.spot(actor.id).x + 24.4
+      if (age < 0) return
+      if (age >= OPEN) {
+        if (age < OPEN + 0.15 && Math.random() < this.step * 24) for (let j = 0; j < 7; j++) this.emit({ x, y: tall - 28, vx: (Math.random() - 0.5) * 70, vy: -30 - Math.random() * 30, gravity: 60, life: 1.2, size: 2, color: ['#ffd257', '#e8476a', '#57aee0', '#76bd4a'][j % 4] })
+        return
+      }
+      const fall = Math.min(1, age / 0.55)
+      const bounce = fall < 1 ? (1 - fall * fall) * tall : Math.abs(Math.sin((age - 0.55) * 6)) * Math.max(0, 6 - (age - 0.55) * 6)
+      const shake = age > OPEN - 0.6 ? Math.sin(t * 50) * 0.6 : 0
+      drawBox(ctx, actor.id, x + shake, tall - 21 - bounce)
+    })
   }
 
   private drawFlights(t: number): void {
@@ -367,7 +486,7 @@ export class World {
       disc(this.top, '#c9761d', x, y, 3 + PX)
       disc(this.top, '#ffcb47', x, y, 3)
       disc(this.top, '#fffaea', x - 0.8, y - 0.8, 1.2)
-      this.emit({ x: x + (Math.random() - 0.5) * 4, y, vy: 6, gravity: 8, color: '#ffd257', life: 0.6 })
+      if (Math.random() < this.step * 24) this.emit({ x: x + (Math.random() - 0.5) * 4, y, vy: 6, gravity: 8, color: '#ffd257', life: 0.6 })
       return true
     })
     this.top.restore()
@@ -376,7 +495,7 @@ export class World {
   private shadow(ctx: Ctx, x: number, y: number, r: number): void {
     if (this.dense > 1) return softShadow(ctx, x, y - 0.5, r * 1.35, 4)
     ctx.globalAlpha = 0.5
-    disc(ctx, this.theme === 2 ? '#1f4a33' : '#2f6b38', x, y - 1, r, 3)
+    disc(ctx, this.feast ? '#3a7fb8' : this.theme === 2 ? '#1f4a33' : '#2f6b38', x, y - 1, r, 3)
     ctx.globalAlpha = 1
   }
 
@@ -386,53 +505,103 @@ export class World {
     const [left, up] = [home.x - REACH.left, home.y - REACH.top]
     stage.clearRect(0, 0, REACH.width, REACH.height)
     stage.save()
-    stage.translate(-snap(left), -snap(up))
+    stage.translate(-glide(stage, left), -glide(stage, up))
     paint(stage)
     stage.restore()
     const [ax, ay] = [home.x + SPRITE_W / 2, home.y + 38]
     top.drawImage(
       stage.canvas,
-      Math.round((ax + dx) * RES) - Math.round((ax - left) * FINE),
-      Math.round((ay + dy) * RES) - Math.round((ay - up) * FINE),
+      this.near((ax + dx) * RES) - Math.round((ax - left) * FINE),
+      this.near((ay + dy) * RES) - Math.round((ay - up) * FINE),
       REACH.width * FINE,
       REACH.height * FINE
     )
   }
 
-  private drawActor(actor: Actor, t: number): void {
+  private drawActor(actor: Actor, t: number, only?: 'cart' | 'pear'): void {
     const home = this.spot(actor.id)
+    // Taczka zostaje na swoim miejscu, gdy gruszka idzie do stołu.
+    const base = actor.seat ? this.base(actor.id) : home
     const [ax, ay] = [home.x + SPRITE_W / 2, home.y + 38]
-    const emit: Emit = (p) => this.emit({ ...p, x: ax + (p.x - ax) * PEAR_SCALE, y: ay + (p.y - ay) * PEAR_SCALE })
-    const { cart, pear, inCart } = this.poseActor(actor, t, this.stage, emit)
-    if (!inCart) this.stamp(home, 0, 0, cart)
+    // Zajęcia sypią iskrami co klatkę, a klatek bywa różna liczba
+    const emit: Emit = (p) => Math.random() < this.step * 24 && this.emit({ ...p, x: ax + (p.x - ax) * PEAR_SCALE, y: ay + (p.y - ay) * PEAR_SCALE })
+    const { cart, pear, inCart } = this.poseActor(actor, t, this.stage, emit, only === 'cart' ? 0 : this.step)
+    if (!inCart && only !== 'pear') this.stamp(base, 0, 0, cart)
+    if (only === 'cart') return
     // Cień zostaje na ziemi, a gruszka może wisieć w powietrzu
-    this.stamp(home, actor.dx, Math.max(0, actor.dy), (ctx) => inCart || this.shadow(ctx, home.x + 21, home.y + 38, actor.dy < -4 ? 8 : 12))
+    this.stamp(home, actor.dx, Math.max(0, actor.dy), (ctx) => inCart || moved(ctx, home.x + 21 + actor.now.x, 0, () => this.shadow(ctx, 0, home.y + 38, actor.dy < -4 ? 8 : 12)))
     this.stamp(home, actor.dx, actor.dy, pear)
     if (inCart) this.stamp(home, 0, 0, cart)
   }
 
-  private poseActor(actor: Actor, t: number, ctx: Ctx, emit: Emit): { cart: (ctx: Ctx) => void; pear: (ctx: Ctx) => void; inCart?: boolean } {
+  private base(id: AgentId): Spot {
+    const units = RES * this.zoom
+    return layout((this.canvas.width / units) * SCALE, (this.canvas.height / units) * SCALE)[id]
+  }
+
+  /** Przy stole: śpiewa, mówi, dzieli się opłatkiem i cieszy z prezentu. Zwraca podskok i to, co jest przed gruszką. */
+  private dine(actor: Actor, t: number, pose: Pose, emit: Emit): { up: number; front: (ctx: Ctx, x: number, y: number) => void } {
+    const { id } = actor
+    const i = AGENT_IDS.indexOf(id)
+    const age = !this.cheer ? 99 : this.still ? 3 : t - this.cheer.since
+    const kind = this.cheer?.kind
+    const talks = this.speaker?.who === id && t < this.speaker.until
+    const home = this.spot(id)
+    pose.left = pose.right = 0
+    pose.bob = 0.5 + Math.sin(t * 1.9 + i) * 0.5
+    pose.eyes = (t + i * 1.3) % 6 < 1.6 ? 'happy' : pose.eyes
+    if (talks) pose.mouth = Math.sin(t * 13) > 0 ? 'open' : 'smile'
+    let up = 0
+    let extra: ((ctx: Ctx, x: number, y: number) => void) | null = null
+    if (kind === 'thanks' && age < 3.2) {
+      up = Math.abs(Math.sin(age * 6 + i)) * 7
+      Object.assign(pose, { eyes: 'happy', mouth: 'open' })
+      if (Math.random() < 0.25) emit({ x: home.x + 12 + Math.random() * 20, y: home.y + 2, vx: (Math.random() - 0.5) * 14, vy: -20, gravity: 6, life: 1.2, color: '#ff6b8b', size: 2 })
+      extra = (ctx, x, y) => emote(ctx, '♥', x + 17, y - 6)
+    } else if (kind === 'wafer' && age < 9) {
+      pose.eyes = 'happy'
+      extra = (ctx, x, y) => drawWafer(ctx, x + 31, y + 21 + Math.sin(t * 2 + i))
+    } else if (kind === 'gifts') {
+      const open = age - i * DROP - OPEN
+      if (open < 0) Object.assign(pose, { eyes: 'wide', mouth: 'open' })
+      else if (open < 12) {
+        up = open < 1.5 ? Math.abs(Math.sin(open * 6)) * 6 : 0
+        pose.eyes = 'happy'
+        extra = (ctx, x, y) => drawGift(ctx, id, x + 22, y - 11 + Math.sin(t * 2.4 + i) * 1.5)
+      }
+    }
+    return {
+      up,
+      front: (ctx, x, y) => {
+        moved(ctx, x, y + (pose.bob ?? 0), () => drawHat(ctx, 0, 0))
+        extra?.(ctx, x, y)
+      }
+    }
+  }
+
+  private poseActor(actor: Actor, t: number, ctx: Ctx, emit: Emit, step: number): { cart: (ctx: Ctx) => void; pear: (ctx: Ctx) => void; inCart?: boolean } {
     const { id } = actor
     const home = this.spot(id)
+    const base = this.base(id)
     const age = t - actor.since
     const foot = home.y + 38
     let x = home.x
     let y = home.y
-    let cart = home.x + 38
+    let cart = base.x + 38
     let cartBob = 0
     const pose: Pose = {}
     let over: (() => void) | null = null
     let trick: Trick = {}
     const hand = () => ({ x: x + 37, y: y + 27 + snap(pose.bob ?? 0) })
     const walk = (speed: number) => {
-      const step = Math.sin(t * speed)
-      pose.left = step > 0.2 ? 2 : 0
-      pose.right = step < -0.2 ? 2 : 0
-      pose.bob = Math.abs(step) > 0.7 ? -1 : 0
+      const stride = Math.sin(t * speed)
+      pose.left = Math.max(0, stride) * 2.4
+      pose.right = Math.max(0, -stride) * 2.4
+      pose.bob = -Math.abs(stride)
     }
     // Mruganie i oddech ma każda, zawsze.
-    if ((t + home.x * 0.37) % 3.7 < 0.14) pose.eyes = 'closed'
-    if (Math.sin(t * 2 + home.x) > 0.6) pose.bob = 1
+    if ((t + base.x * 0.37) % 3.7 < 0.14) pose.eyes = 'closed'
+    pose.bob = 0.5 + Math.sin(t * 2 + base.x) * 0.5
     const [px, py] = [this.pointer.x - (home.x + 22), this.pointer.y - (home.y + 20)]
     if (this.pointer.x > -900) pose.gaze = [Math.max(-1, Math.min(1, px / 60)), Math.max(-1, Math.min(1, py / 60))]
     if (Math.hypot(px, py) < 70) pose.look = Math.abs(px) < 8 ? 0 : Math.sign(px)
@@ -440,25 +609,32 @@ export class World {
     // Odsuwa się od taczki i robi swoje: maluje, muruje, tropi, pisze albo podlewa.
     const craft = (since: number, length: number, round: number) => {
       const open = Math.max(0, Math.min(1, since * 1.6, (length - since) * 1.6))
+      const part = open * open * (3 - 2 * open)
       const [left, right] = ROOM[id]
-      x -= snap(left * open)
-      cart += snap(right * open)
+      x -= left * part
+      cart += right * part
       if (open < 1) return walk(12)
       pose.look = 1
-      pose.bob = Math.sin(t * 8) > 0 ? 1 : 0
+      pose.bob = 0.5 + Math.sin(t * 8) * 0.5
       over = () => WORK[id][round % WORK[id].length]({ ctx, x: hand().x + 15, foot, hand: hand(), t, progress: Math.max(0, Math.min(1, (since - 0.7) / (length - 3))), emit })
     }
 
-    switch (actor.mode) {
+    let hatted: ((ctx: Ctx, x: number, y: number) => void) | null = null
+    if (actor.seat === 1) {
+      const table = this.dine(actor, t, pose, emit)
+      y -= table.up
+      hatted = table.front
+    } else if (actor.seat) walk(12)
+    else switch (actor.mode) {
       case 'working': {
         const cycle = age % (HAUL + CRAFT)
         if (cycle < HAUL) {
           // Wożenie taczki
-          const shift = snap(Math.sin((cycle / HAUL) * Math.PI * 2) * 12)
+          const shift = Math.sin((cycle / HAUL) * Math.PI * 2) * 12
           x += shift
           cart += shift
           walk(13)
-          cartBob = Math.sin(t * 13) > 0 ? -1 : 0
+          cartBob = -0.5 - Math.sin(t * 13) * 0.5
           if (Math.random() < 0.3) emit({ x: cart + 22, y: foot - 1, vx: -8, vy: -6, color: '#e9dcc0', life: 0.5 })
         } else {
           craft(cycle - HAUL, CRAFT, Math.floor(age / (HAUL + CRAFT)))
@@ -467,7 +643,7 @@ export class World {
       }
       case 'waiting': {
         const jump = Math.abs(Math.sin(t * 5)) * 5
-        y -= snap(jump)
+        y -= jump
         pose.eyes = 'wide'
         pose.mouth = 'open'
         over = () => emote(ctx, '!', x + 14, home.y + (Math.sin(t * 6) > 0 ? 0 : -1))
@@ -479,7 +655,7 @@ export class World {
         over = () => emote(ctx, '…', x + 14, home.y + 3)
         break
       case 'celebrate': {
-        y -= snap(Math.abs(Math.sin(age * 6)) * 9)
+        y -= Math.abs(Math.sin(age * 6)) * 9
         pose.eyes = 'happy'
         pose.mouth = 'open'
         pose.flip = Math.floor(age * 2) % 2 === 1
@@ -493,7 +669,7 @@ export class World {
       case 'rest':
         pose.bob = 4
         pose.eyes = id === 'klapsa' || id === 'pestka' ? 'closed' : id === 'faworytka' ? 'happy' : pose.eyes
-        if (id === 'klapsa' && Math.sin(t * 1.4) > 0) pose.bob = 5
+        if (id === 'klapsa') pose.bob = 4.5 + Math.sin(t * 1.4) * 0.5
         over = () => RESTS[id]({ ctx, x: x + 30, foot, hand: hand(), t, emit })
         break
       case 'sad':
@@ -520,7 +696,7 @@ export class World {
             ctx.beginPath()
             ctx.rect(home.x - 10, home.y - 14, 90, 52)
             ctx.clip()
-            drawPear(ctx, id, home.x + snap(Math.sin(t * 26) * (1 - grown)), home.y + snap((1 - grown) * 38), { eyes: grown < 1 ? 'closed' : 'wide' })
+            drawPear(ctx, id, home.x + Math.sin(t * 26) * (1 - grown), home.y + (1 - grown) ** 2 * 38, { eyes: grown < 1 ? 'closed' : 'wide' })
             ctx.restore()
             if (!prop(ctx, 'ziemia', home.x + 21, foot - 1, { px: 12, py: 5, kx: 1.25, ky: 0.8 })) disc(ctx, '#6b432b', home.x + 21, foot - 1, 14, 3)
           }
@@ -533,20 +709,20 @@ export class World {
           // Gdy ktoś ją głaszcze albo podnosi, przerywa wygłup.
           if (since < silly.length && !actor.held && !actor.dx && !actor.dy && t - actor.poked > 0.9) {
             trick = silly.play({ ctx, mid: x + 22, foot, at: since, rest: silly.length - since, t, pose, emit })
-            x += snap(trick.dx ?? 0)
-            y -= snap(trick.up ?? 0)
+            x += trick.dx ?? 0
+            y -= trick.up ?? 0
             over = trick.front ?? null
           }
         } else if (actor.action === 'look' && since < 2.4) pose.look = since < 1.2 ? -1 : 1
-        else if (actor.action === 'hop' && since < 1.6) {
-          y -= snap(Math.abs(Math.sin(since * 6)) * 5)
+        else if (actor.action === 'hop' && since < Math.PI / 2) {
+          y -= Math.abs(Math.sin(since * 6)) * 5
           pose.eyes = 'happy'
         } else if (actor.action === 'stroll' && since < 5) {
-          x -= snap(Math.sin((since / 5) * Math.PI) * 13)
+          x -= Math.sin((since / 5) * Math.PI) * 13
           pose.flip = since < 2.5
           walk(9)
         } else if (actor.action === 'hum' && since < 4) {
-          pose.bob = Math.sin(t * 6) > 0 ? 1 : 0
+          pose.bob = 0.5 + Math.sin(t * 6) * 0.5
           pose.eyes = 'happy'
           over = () => emote(ctx, '♪', x + 14, home.y + 3 + (pose.bob ?? 0))
         } else if (actor.action === 'chat' && since > 0 && since < 3.5) {
@@ -561,7 +737,7 @@ export class World {
 
     const pokedFor = t - actor.poked
     if (pokedFor < 0.9 && !this.still) {
-      y -= snap(Math.abs(Math.sin(pokedFor * 7)) * 8)
+      y -= Math.abs(Math.sin(pokedFor * 7)) * 8
       pose.eyes = 'happy'
       pose.mouth = 'open'
     }
@@ -577,14 +753,29 @@ export class World {
       pose.flip = actor.dx > 0
       over = null
     }
+    // Poza to cel, a postać dochodzi do niego w ułamku sekundy
+    const { now } = actor
+    const pull = (from: number, to: number, speed: number) => (this.still ? to : to + (from - to) * Math.exp(-step * speed))
+    now.x = pull(now.x, x - home.x, 32)
+    now.y = pull(now.y, y - home.y, 32)
+    now.cart = pull(now.cart, cart - base.x, 32)
+    now.bob = pull(now.bob, pose.bob ?? 0, 26)
+    now.look = pull(now.look, pose.look ?? 0, 16)
+    x = home.x + now.x
+    y = home.y + now.y
+    cart = base.x + now.cart
+    pose.bob = now.bob
+    pose.look = now.look
     return {
-      cart: () => {
-        this.shadow(ctx, cart + 16, foot, 13)
-        drawCart(ctx, id, cart, home.y, cart - home.x, cartBob)
-      },
+      cart: () =>
+        moved(ctx, cart, 0, () => {
+          this.shadow(ctx, 16, base.y + 38, 13)
+          drawCart(ctx, id, 0, base.y, cart - base.x, cartBob)
+        }),
       pear: () => {
         turned(ctx, trick.turn ?? 0, x + 22, y + (trick.belly ? 21 : 38), (c) => drawPear(c, id, x, y, pose))
         over?.()
+        if (!actor.held) hatted?.(ctx, x, y)
       },
       inCart: trick.inCart
     }

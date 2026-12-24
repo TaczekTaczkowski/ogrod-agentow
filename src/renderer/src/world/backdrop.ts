@@ -1,6 +1,6 @@
 import { foliage } from './ash'
 import { dryLeaf, sleek } from './prop'
-import { art, blit, box, disc, gradient, INK, layer, line, mix, noise, outlined, RES, snap, type Ctx, PX } from './pixel'
+import { art, blit, box, disc, gradient, INK, layer, line, mix, moved, noise, outlined, RES, snap, type Ctx, PX } from './pixel'
 
 interface Theme {
   sky: string[]
@@ -18,7 +18,11 @@ interface Theme {
   crystal: [string, string]
   /** Ile gwiazd i świetlików, 0-1. */
   dark: number
+  winter?: boolean
 }
+
+/** Zimowa noc na Wigilię. Nie należy do wyglądów, które dostają ogrody. */
+export const WINTER = 3
 
 export const THEMES: Theme[] = [
   {
@@ -41,6 +45,13 @@ export const THEMES: Theme[] = [
     grass: ['#2f6b38', '#1f4a33', '#4a9640'], path: ['#cc9558', '#a56c40', '#e6c48a'],
     blossom: ['#ff8f70', '#ef6a50', '#ffb893'], castle: ['#57aee0', '#3a7fb8'], roof: '#c94c3a',
     cloud: ['#2e949b', '#1f6a78'], crystal: ['#69f0d8', '#d9fff7'], dark: 1
+  },
+  {
+    sky: ['#113240', '#17495a', '#2c5788', '#3a7fb8'], orb: '#fdf0d0', halo: '#fffaea',
+    mountains: ['#57aee0', '#3a7fb8'], snow: '#fffaea', hills: ['#8fd6f2', '#57aee0'],
+    grass: ['#cdeffa', '#8fd6f2', '#fffaea'], path: ['#d9cdbb', '#a89a88', '#fdf0d0'],
+    blossom: ['#fffaea', '#cdeffa', '#fffaea'], castle: ['#57aee0', '#3a7fb8'], roof: '#fffaea',
+    cloud: ['#3a7fb8', '#2c5788'], crystal: ['#69f0d8', '#d9fff7'], dark: 1, winter: true
   }
 ]
 
@@ -103,22 +114,23 @@ export class Backdrop {
     this.clouds.forEach((cloud, i) => {
       const span = w + 80
       const x = ((noise(i + 7) * span + t * (1.1 + i * 0.7)) % span) - 60
-      blit(ctx, cloud, snap(x), 14 + i * 13)
+      blit(ctx, cloud, x, 14 + i * 13)
     })
 
     // Smok na horyzoncie
     const flight = (t % 47) / 16
-    if (flight < 1) this.drawDragon(ctx, -20 + flight * (w + 40), horizon * 0.42 + Math.sin(t * 1.3) * 5, t)
+    if (flight < 1) moved(ctx, -20 + flight * (w + 40), horizon * 0.42 + Math.sin(t * 1.3) * 5, () => this.drawDragon(ctx, 0, 0, t))
 
     // Latające wyspy z wodospadami
     this.islands.forEach((island, i) => {
       const x = snap(cx + (i ? 62 : -190))
-      const y = snap(horizon * (i ? 0.6 : 0.42) + Math.sin(t * 0.7 + i * 2) * 2)
-      blit(ctx, island, x, y)
-      const [fx, fy] = [x + (i ? 6 : 34), y + 18]
-      for (let j = 0; j < 26; j++) {
-        if (noise(j * 3 + Math.floor(t * 9 - j * 0.6)) > j / 30) box(ctx, j % 3 ? '#bfe9ff' : '#ffffff', fx + (j % 2), fy + j, 2, 1)
-      }
+      moved(ctx, x, horizon * (i ? 0.6 : 0.42) + Math.sin(t * 0.7 + i * 2) * 2, () => {
+        blit(ctx, island, 0, 0)
+        const [fx, fy] = [i ? 6 : 34, 18]
+        for (let j = 0; j < 26; j++) {
+          if (noise(j * 3 + Math.floor(t * 9 - j * 0.6)) > j / 30) box(ctx, j % 3 ? '#bfe9ff' : '#ffffff', fx + (j % 2), fy + j, 2, 1)
+        }
+      })
     })
 
     blit(ctx, this.front.canvas, 0, 0)
@@ -153,8 +165,8 @@ export class Backdrop {
     gradient(ctx, theme.sky, horizon + 12)
     // Słońce albo księżyc
     const [ox, oy] = [snap(cx - 70), snap(horizon * 0.52)]
-    // Równe promienie dookoła tarczy
-    for (let i = 0; i < 12; i++) {
+    // Równe promienie dookoła tarczy. Zimą to księżyc, więc bez nich.
+    if (!theme.winter) for (let i = 0; i < 12; i++) {
       const [dx, dy] = [Math.cos((i * Math.PI) / 6), Math.sin((i * Math.PI) / 6)]
       line(ctx, theme.orb, ox + dx * 17 - PX, oy + dy * 17 - PX, ox + dx * (i % 2 ? 20 : 23) - PX, oy + dy * (i % 2 ? 20 : 23) - PX, PX * 2)
     }
@@ -304,14 +316,16 @@ export class Backdrop {
       if (Math.sin(t * 2.1 + dy) > 0.9) art(ctx, ['.w.', 'www', '.w.'], { w: '#ffffff' }, x + 2, y - size - 3)
     }
     // Motyle
-    for (let i = 0; i < 4; i++) {
+    if (!theme.winter) for (let i = 0; i < 4; i++) {
       const x = cx + Math.sin(t * 0.21 + i * 1.9) * w * 0.42
       const y = horizon + 22 + i * 14 + Math.sin(t * 1.1 + i * 3) * 9
       const open = Math.floor(t * 7 + i) % 2
       const color = [theme.blossom[2], '#ffe27a', '#9fd8ff', '#ffb27a'][i]
-      box(ctx, INK, x, y, 1, 3)
-      box(ctx, color, x - (open ? 2 : 1), y, open ? 2 : 1, 2)
-      box(ctx, color, x + 1, y, open ? 2 : 1, 2)
+      moved(ctx, x, y, () => {
+        box(ctx, INK, 0, 0, 1, 3)
+        box(ctx, color, open ? -2 : -1, 0, open ? 2 : 1, 2)
+        box(ctx, color, 1, 0, open ? 2 : 1, 2)
+      })
     }
   }
 

@@ -17,7 +17,7 @@ function Bar({ label, short, window: limit, open }: { label: string; short: stri
     <span className="limit">
       <span>{open ? label : short}</span>
       <span className="limit-track" role="progressbar" aria-label={label} aria-valuenow={used} aria-valuemin={0} aria-valuemax={100}>
-        <i data-level={used >= 90 ? 'high' : used >= 70 ? 'mid' : 'low'} style={{ width: `${used}%` }} />
+        <i data-level={used >= 90 ? 'high' : used >= 70 ? 'mid' : 'low'} style={{ transform: `scaleX(${used / 100})` }} />
       </span>
       <span className="limit-value">{used}%</span>
       {open && <small>{resetText(limit.resetsAt)}</small>}
@@ -25,10 +25,12 @@ function Bar({ label, short, window: limit, open }: { label: string; short: stri
   )
 }
 
-/** Zużycie limitów planu: dwa cienkie paski, po kliknięciu szczegóły i świeże dane. */
+/** Zużycie limitów planu: jeden cienki pasek, po kliknięciu szczegóły i świeże dane. */
 export function LimitsPanel({ state }: { state: AppState }) {
   const [open, setOpen] = useState(false)
   const { limits, limitsStatus, costUsd } = state
+  // Zwinięty pokazuje tylko ten limit, który skończy się pierwszy.
+  const busiest = [limits?.fiveHour, limits?.week].filter((limit) => !!limit).sort((a, b) => b.percent - a.percent)[0]
   return (
     <button
       className="pb limits"
@@ -40,9 +42,10 @@ export function LimitsPanel({ state }: { state: AppState }) {
       }}
     >
       {open && <span className="limits-title">Zużyty limit planu</span>}
-      {limits?.fiveHour && <Bar label="5 godzin" short="5h" window={limits.fiveHour} open={open} />}
-      {limits?.week && <Bar label="Tydzień" short="7d" window={limits.week} open={open} />}
-      {!limits && <span>{limitsStatus === 'loading' ? 'Sprawdzam limity...' : 'Limity: brak danych'}</span>}
+      {!open && busiest && <Bar label="Zużyty limit planu" short="Limit" window={busiest} open={false} />}
+      {open && limits?.fiveHour && <Bar label="5 godzin" short="5h" window={limits.fiveHour} open={open} />}
+      {open && limits?.week && <Bar label="Tydzień" short="7d" window={limits.week} open={open} />}
+      {!limits && <span>{limitsStatus === 'loading' ? 'Limit…' : 'Limit: brak danych'}</span>}
       {open && <span className="usage">Zużycie (szacunek): {usd(costUsd)} $</span>}
     </button>
   )

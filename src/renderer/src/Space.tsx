@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { AGENT_IDS, AGENT_NAMES, type AppState, type GardenInfo, type Offer, type Repo, type StudioStatus, type World } from '../../shared/types'
+import { AGENT_IDS, AGENT_NAMES, type AppState, type GardenInfo, type Offer, type Repo, type Brief, type World } from '../../shared/types'
 import { Icon } from './Icon'
+import { StudioCheck } from './Studio'
 import { GalaxyScene, neighborSpot, PlanetScene, planetSpots, repoSpots } from './world/space'
 
 /** Podłącza scenę do płótna i pilnuje rozmiaru okna. */
@@ -38,15 +39,33 @@ export function gardenStatus(garden: GardenInfo): string {
   return 'Spokój'
 }
 
+const NO_BRIEF: Brief = { kind: '', what: '', who: '', first: '' }
+/** Pytania przy nowym projekcie i przykłady odpowiedzi. */
+const QUESTIONS: Record<World, { kinds: string[] } & Record<'what' | 'who' | 'first', [string, string]>> = {
+  zwykly: {
+    kinds: ['Strona', 'Sklep', 'Aplikacja', 'Gra'],
+    what: ['Co budujesz?', 'Np. strona kawiarni z menu'],
+    who: ['Dla kogo?', 'Np. ludzie z okolicy'],
+    first: ['Co musi działać najpierw?', 'Np. menu i godziny otwarcia']
+  },
+  roblox: {
+    kinds: ['Obby', 'Tycoon', 'Symulator', 'Horror', 'Przygoda'],
+    what: ['Co budujesz?', 'Np. tor przeszkód w wulkanie'],
+    who: ['Dla kogo?', 'Np. dla początkujących graczy'],
+    first: ['Co gracz robi przez pierwszą minutę?', 'Np. trzy łatwe skoki']
+  }
+}
+
 /** Tyle drzew mieści się wygodnie na jednej planecie. */
 const PAGE = 7
 
 /** Planeta: każde drzewo to osobny ogród, czyli projekt. */
-export function PlanetScreen({ state, extras, guest, onEnter }: { state: AppState; extras: ReactNode; guest: ReactNode; onEnter: () => void }) {
+export function PlanetScreen({ state, extras, guest, onEnter, onPlan }: { state: AppState; extras: ReactNode; guest: ReactNode; onEnter: () => void; onPlan: () => void }) {
   const { canvas, scene, size } = useScene((element) => new PlanetScene(element))
   const [hovered, setHovered] = useState(-1)
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState('')
+  const [brief, setBrief] = useState<Brief>(NO_BRIEF)
   const [error, setError] = useState('')
   const [world, setWorld] = useState<World>(() => state.gardens.find((garden) => garden.path === state.active)?.world ?? 'zwykly')
   const all = useMemo(() => state.gardens.filter((garden) => garden.world === world), [state.gardens, world])
@@ -71,6 +90,7 @@ export function PlanetScreen({ state, extras, guest, onEnter }: { state: AppStat
     setPage(0)
     setHovered(-1)
     setNaming(false)
+    setBrief(NO_BRIEF)
     setError('')
   }
 
@@ -81,10 +101,13 @@ export function PlanetScreen({ state, extras, guest, onEnter }: { state: AppStat
     } else setNaming(true)
   }
 
+  const planned = !!brief.what.trim()
+  const ask = QUESTIONS[world]
+
   async function create(event: FormEvent) {
     event.preventDefault()
-    const result = await window.garden.createGarden(name, world)
-    if (result.ok) onEnter()
+    const result = await window.garden.createGarden(name, world, planned ? brief : null)
+    if (result.ok) (planned ? onPlan : onEnter)()
     else setError(result.error)
   }
 
@@ -94,12 +117,11 @@ export function PlanetScreen({ state, extras, guest, onEnter }: { state: AppStat
       {guest}
       <header className="topbar">
         <div className="topbar-side">
-          <h1>Wybierz ogród</h1>
-          <p className="space-hint">{world === 'roblox' ? 'Planeta Roblox' : state.root}</p>
+          <div className="topbar-line">
+            {extras}
+            <h1 title={state.root}>{world === 'roblox' ? 'Planeta Roblox' : 'Wybierz ogród'}</h1>
+          </div>
           {world === 'roblox' && <StudioCheck busy={all.some((garden) => garden.working > 0)} />}
-        </div>
-        <div className="topbar-actions topbar-right">
-          {extras}
         </div>
       </header>
       {spots.map((spot, index) => {
@@ -113,13 +135,13 @@ export function PlanetScreen({ state, extras, guest, onEnter }: { state: AppStat
                 className={`pb planet-name ${garden ? '' : 'dark'}`}
                 data-theme={garden?.theme}
                 aria-current={garden ? garden.path === state.active : undefined}
-                title={garden?.path}
+                title={garden && `${garden.path}${state.gardens.indexOf(garden) < 9 ? `, skrót: Ctrl+${state.gardens.indexOf(garden) + 1}` : ''}`}
                 onFocus={() => setHovered(index)}
                 onBlur={() => setHovered(-1)}
                 onClick={() => void enter(index)}
               >
                 <span>{garden ? garden.name : world === 'roblox' ? '+ Nowa gra' : '+ Nowy ogród'}</span>
-                <small>{garden ? `${gardenStatus(garden)}${state.gardens.indexOf(garden) < 9 ? ` · Ctrl+${state.gardens.indexOf(garden) + 1}` : ''}` : world === 'roblox' ? 'Projekt Roblox' : 'Nowy projekt'}</small>
+                <small>{garden ? gardenStatus(garden) : world === 'roblox' ? 'Projekt Roblox' : 'Nowy projekt'}</small>
               </button>
               {garden && (
                 <button
@@ -155,10 +177,24 @@ export function PlanetScreen({ state, extras, guest, onEnter }: { state: AppStat
         <form className="pb naming" onSubmit={(event) => void create(event)} onKeyDown={(event) => event.key === 'Escape' && (event.stopPropagation(), setNaming(false))}>
           <h2>{world === 'roblox' ? 'Nowa gra' : 'Nowy ogród'}</h2>
           <input className="pb" autoFocus aria-label="Nazwa projektu" placeholder="Nazwa projektu" maxLength={60} value={name} onChange={(event) => setName(event.target.value)} />
-          <p className="hint">{error || (world === 'roblox' ? `Powstanie folder na notatki i kopie w ${state.root}. Sama gra jest w Roblox Studio.` : `Powstanie folder w ${state.root}`)}</p>
+          <p className="hint">Odpowiedz, a Gruszko BÓG ułoży plan do zatwierdzenia. Możesz też zostawić puste.</p>
+          <div className="kinds" role="group" aria-label="Rodzaj">
+            {ask.kinds.map((kind) => (
+              <button key={kind} type="button" className="pb kind" aria-pressed={brief.kind === kind} onClick={() => setBrief({ ...brief, kind: brief.kind === kind ? '' : kind })}>
+                {kind}
+              </button>
+            ))}
+          </div>
+          {(['what', 'who', 'first'] as const).map((key) => (
+            <label key={key}>
+              {ask[key][0]}
+              <input className="pb" placeholder={ask[key][1]} maxLength={key === 'who' ? 300 : 600} value={brief[key]} onChange={(event) => setBrief({ ...brief, [key]: event.target.value })} />
+            </label>
+          ))}
+          <p className="hint" role={error ? 'alert' : undefined}>{error || (world === 'roblox' ? `Powstanie folder na notatki i kopie w ${state.root}. Sama gra jest w Roblox Studio.` : `Powstanie folder w ${state.root}`)}</p>
           <div className="naming-actions">
             <button className="pb dark" type="submit" disabled={!name.trim()}>
-              Zasadź
+              {planned ? 'Zasadź i ułóż plan' : 'Zasadź'}
             </button>
             <button className="pb light" type="button" onClick={() => void window.garden.addGarden(world).then((added) => (added.ok ? added.value && onEnter() : setError(added.error)))}>
               Inny folder
@@ -170,38 +206,6 @@ export function PlanetScreen({ state, extras, guest, onEnter }: { state: AppStat
         </form>
       )}
     </main>
-  )
-}
-
-const STUDIO_TEXT: Record<StudioStatus['state'], string> = {
-  ready: 'Roblox Studio podłączone',
-  closed: 'Nie widzę projektu w Roblox Studio. Otwórz go, w Asystencie wejdź w „... > Manage MCP Servers” i włącz „Enable Studio as MCP server”.',
-  refused: 'Roblox Studio jest otwarte, ale odrzuca połączenie. Zamknij Studio i tę aplikację, a potem otwórz je jeszcze raz.',
-  missing: 'Nie znalazłem Roblox Studio na tym komputerze.'
-}
-
-/** Czy Klapsa ma z czym pracować. Gdy ktoś już pracuje, nie wchodzimy mu w połączenie. */
-function StudioCheck({ busy }: { busy: boolean }) {
-  const [status, setStatus] = useState<StudioStatus | null>(null)
-  const [checking, setChecking] = useState(false)
-  const check = async () => {
-    setChecking(true)
-    setStatus(await window.garden.studioStatus().finally(() => setChecking(false)))
-  }
-  useEffect(() => {
-    if (!busy) void check()
-  }, [])
-  return (
-    <div className="pb studio">
-      <p role="status">
-        <i className="dot" data-status={status?.state === 'ready' ? 'working' : 'idle'} aria-hidden="true" />{' '}
-        {checking ? 'Sprawdzam Roblox Studio...' : status ? STUDIO_TEXT[status.state] : busy ? 'Ktoś teraz pracuje w grze.' : ''}
-        {!checking && status?.places.length ? `: ${status.places.join(', ')}` : ''}
-      </p>
-      <button className="pb light" disabled={checking || busy} onClick={() => void check()}>
-        Sprawdź
-      </button>
-    </div>
   )
 }
 
@@ -302,7 +306,10 @@ export function GalaxyScreen({ state, extras, guest }: { state: AppState; extras
         {guest}
         <header className="topbar">
           <div className="topbar-side">
-            <h1>Galaktyka skilli</h1>
+            <div className="topbar-line">
+              {extras}
+              <h1>Galaktyka skilli</h1>
+            </div>
             <form
               className="galaxy-search"
               onSubmit={(event: FormEvent) => {
@@ -317,13 +324,10 @@ export function GalaxyScreen({ state, extras, guest }: { state: AppState; extras
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
-              <button className="pb violet" type="submit" disabled={searching}>
-                {searching ? 'Szukam...' : 'Szukaj'}
+              <button className="pb dark" type="submit" disabled={searching}>
+                {searching ? 'Szukam…' : 'Szukaj'}
               </button>
             </form>
-          </div>
-          <div className="topbar-actions topbar-right">
-            {extras}
           </div>
         </header>
         {repos.map((item, index) => {
@@ -339,7 +343,7 @@ export function GalaxyScreen({ state, extras, guest }: { state: AppState; extras
             >
               <span className="pb">
                 {label(item.name)}
-                <small>★ {starText(item.stars)}</small>
+                <small>Gwiazdki: {starText(item.stars)}</small>
               </span>
             </button>
           )
@@ -350,11 +354,12 @@ export function GalaxyScreen({ state, extras, guest }: { state: AppState; extras
         {chosen ? (
           <>
             <button className="pb light back" onClick={close}>
-              ← Moje skille
+              Moje skille
             </button>
             <h2>{chosen}</h2>
-            <p className="hint">
-              ★ {starText(repo?.stars ?? 0)} · licencja: {repo?.license ?? 'nie podano'}
+            <p className="hint bits">
+              <span>Gwiazdki: {starText(repo?.stars ?? 0)}</span>
+              <span>Licencja: {repo?.license ?? 'nie podano'}</span>
             </p>
             {offers && offers.length > 6 && (
               <input className="pb filter" aria-label="Filtruj skille" placeholder="Filtruj listę" value={filter} onChange={(event) => setFilter(event.target.value)} />
@@ -371,7 +376,7 @@ export function GalaxyScreen({ state, extras, guest }: { state: AppState; extras
           {!error && news && <p className="pb notice">{news}</p>}
         </div>
         <ul className="offers">
-          {chosen && !offers && <li className="hint">Lecę po listę skilli...</li>}
+          {chosen && !offers && <li className="hint">Lecę po listę skilli…</li>}
           {shown?.map((offer) => {
             const installed = offer.installed && state.library.some((skill) => skill.id === offer.installed) ? offer.installed : null
             const working = busy.includes(offerKey(offer))
@@ -380,9 +385,9 @@ export function GalaxyScreen({ state, extras, guest }: { state: AppState; extras
                 <div>
                   <h3>{offer.name}</h3>
                   <p title={offer.about}>{offer.about}</p>
-                  <small>
-                    {installed ? `Ma: ${owners(installed).join(', ') || 'nikt, leży w szopie'}` : `Pliki: ${offer.files}`}
-                    {offer.scripts > 0 && ` · skrypty: ${offer.scripts} (uruchomienie wymaga Twojej zgody)`}
+                  <small className="bits">
+                    <span>{installed ? `Ma: ${owners(installed).join(', ') || 'nikt, leży w szopie'}` : `Pliki: ${offer.files}`}</span>
+                    {offer.scripts > 0 && <span>Skrypty: {offer.scripts} (uruchomienie wymaga Twojej zgody)</span>}
                   </small>
                 </div>
                 {installed ? (
@@ -391,7 +396,7 @@ export function GalaxyScreen({ state, extras, guest }: { state: AppState; extras
                   </button>
                 ) : (
                   <button className="pb allow" aria-label={`Dodaj ${offer.name}`} title="Dodaj" disabled={working} onClick={() => void add(offer)}>
-                    {working ? '...' : <Icon name="plus" />}
+                    {working ? '…' : <Icon name="plus" />}
                   </button>
                 )}
               </li>
@@ -403,8 +408,9 @@ export function GalaxyScreen({ state, extras, guest }: { state: AppState; extras
                 <div>
                   <h3>{skill.name}</h3>
                   <p title={skill.about}>{skill.about}</p>
-                  <small>
-                    Ma: {owners(skill.id).join(', ') || 'nikt, leży w szopie'} · {skill.source}
+                  <small className="bits">
+                    <span>Ma: {owners(skill.id).join(', ') || 'nikt, leży w szopie'}</span>
+                    <span>{skill.source}</span>
                   </small>
                 </div>
                 <button className="pb deny" aria-label={`Usuń ${skill.name}`} title="Usuń" onClick={() => void remove(skill.id, skill.name)}>

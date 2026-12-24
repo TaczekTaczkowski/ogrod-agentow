@@ -3,7 +3,7 @@ import type { Area } from '../../shared/types'
 import { Icon } from './Icon'
 import { BODY, Idol, IDOL } from './world/idol'
 import { GAZE, Gaze } from './world/gaze'
-import { GRID, grid } from './world/pixel'
+import { GRID } from './world/pixel'
 
 const WISHES = ['Co tu widać?', 'Wyjaśnij ten błąd', 'Streść to', 'Przetłumacz na polski', 'Co mam dalej zrobić?']
 /** Mniejszy ruch to kliknięcie, a nie zaznaczanie. */
@@ -120,7 +120,7 @@ export function LookWindow() {
       const [dx, dy] = [goal.left + goal.width / 2 - now.left - now.width / 2, goal.top + goal.height * 0.8 - now.top - now.height / 2]
       const frames = Array.from({ length: 13 }, (_, i) => {
         const p = i / 12
-        return { easing: 'steps(1)', transform: `translate(${grid(dx * p * p)}px, ${grid(dy * p * p)}px) scale(${1 - p * 0.97})` }
+        return { transform: `translate(${dx * p * p}px, ${dy * p * p}px) scale(${1 - p * 0.97})` }
       })
       card.classList.add('flying')
       await card.animate(frames, { duration: 480, easing: 'linear', fill: 'forwards' }).finished.catch(() => undefined)

@@ -166,7 +166,7 @@ function Room({ state }: { state: AppState }) {
             </button>
             {linked && tab === 'mail' && (
               <button className="pb screen-do" disabled={busy} onClick={() => void window.garden.checkMail()}>
-                {busy ? 'Bożek pracuje...' : office.mails ? 'Odśwież' : 'Sprawdź pocztę'}
+                {busy ? 'Bożek pracuje…' : office.mails ? 'Odśwież' : 'Sprawdź pocztę'}
               </button>
             )}
           </div>
@@ -193,7 +193,7 @@ function Room({ state }: { state: AppState }) {
 }
 
 function Connect({ name, checking, failed }: { name: string; checking: boolean; failed: boolean }) {
-  if (checking) return <p className="screen-empty">Sprawdzam połączenie z Google...</p>
+  if (checking) return <p className="screen-empty">Sprawdzam połączenie z Google…</p>
   return (
     <div className="screen-empty">
       <h2>{failed ? 'Nie udało się sprawdzić połączenia' : `${name} nie jest jeszcze połączony`}</h2>
@@ -217,8 +217,8 @@ function Connect({ name, checking, failed }: { name: string; checking: boolean; 
 }
 
 function Mails({ mails, busy }: { mails: Mail[] | null; busy: boolean }) {
-  if (!mails) return <p className="screen-empty">{busy ? 'Bożek zagląda do skrzynki...' : 'Kliknij „Sprawdź pocztę”, a bożek streści nowe maile.'}</p>
-  if (!mails.length) return <p className="screen-empty">Skrzynka przejrzana. Nic nie czeka!</p>
+  if (!mails) return <p className="screen-empty">{busy ? 'Bożek zagląda do skrzynki…' : 'Kliknij „Sprawdź pocztę”, a bożek streści nowe maile.'}</p>
+  if (!mails.length) return <p className="screen-empty">Skrzynka przejrzana. Nic nie czeka.</p>
   return (
     <ul className="mails">
       {mails.map((mail) => (
@@ -244,9 +244,9 @@ function Letter({ mail, busy }: { mail: Mail; busy: boolean }) {
         <h3>{mail.subject || '(bez tematu)'}</h3>
         <small>{mail.when}</small>
       </header>
-      <p className="mail-from">
-        {mail.from}
-        {mail.replied ? ' · odpisano' : mail.important ? ' · ważne' : ''}
+      <p className="mail-from bits">
+        <span>{mail.from}</span>
+        {(mail.replied || mail.important) && <strong>{mail.replied ? 'Odpisano' : 'Ważne'}</strong>}
       </p>
       <p>{mail.summary}</p>
       {answering ? (
@@ -302,7 +302,7 @@ function Docs({ docs, busy }: { docs: Doc[] | null; busy: boolean }) {
       <form className="doc-search" onSubmit={find}>
         <input className="pb" aria-label="Szukaj na Dysku" placeholder="Czego szukasz? Puste pole: ostatnie pliki" maxLength={500} value={what} onChange={(event) => setWhat(event.target.value)} />
         <button className="pb allow" type="submit" disabled={busy}>
-          {busy ? 'Szukam...' : 'Pokaż'}
+          {busy ? 'Szukam…' : 'Pokaż'}
         </button>
       </form>
       {!docs ? (
@@ -375,9 +375,9 @@ function Calendar({ meetings, busy }: { meetings: Meeting[] | null; busy: boolea
         </div>
       </div>
       {!meetings ? (
-        <p className="screen-empty">{busy ? 'Bożek pracuje...' : 'Wybierz „Dziś”, „7 dni” albo „30 dni”, a bożek pokaże Twoje plany.'}</p>
+        <p className="screen-empty">{busy ? 'Bożek pracuje…' : 'Wybierz „Dziś”, „7 dni” albo „30 dni”, a bożek pokaże Twoje plany.'}</p>
       ) : !meetings.length ? (
-        <p className="screen-empty">Nic nie zaplanowano. Można odpocząć!</p>
+        <p className="screen-empty">Nic nie zaplanowano.</p>
       ) : (
         <div className="mails" tabIndex={0} aria-label="Wydarzenia">
           {days.map((day) => (
@@ -413,7 +413,7 @@ function Event({ meeting, busy }: { meeting: Meeting; busy: boolean }) {
         <h3>{meeting.title || '(bez tytułu)'}</h3>
         <small>{meeting.time}</small>
       </header>
-      {(meeting.place || meeting.invite) && <p className="mail-from">{[meeting.place, meeting.invite && 'zaproszenie czeka na odpowiedź'].filter(Boolean).join(' · ')}</p>}
+      {(meeting.place || meeting.invite) && <p className="mail-from">{[meeting.place, meeting.invite && 'zaproszenie czeka na odpowiedź'].filter(Boolean).join(', ')}</p>}
       {meeting.about && <p>{meeting.about}</p>}
       {changing ? (
         <form className="doc-search" onSubmit={send}>

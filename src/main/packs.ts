@@ -413,6 +413,10 @@ portret.png ma przezroczyste otwory na oczy, za którymi rusza się portret-oczy
 Ściana, boazeria i podłoga działają tylko razem.
 ${shelf('biuro')}
 
+WIGILIA
+stol.png to stół z potrawami. Świece mają knoty w punktach 51x13 i 95.5x14.7, licząc w jednostkach po 2,5 piksela.
+${shelf('wigilia')}
+
 KOSMOS I GALAKTYKA SKILLI
 planeta.png i planeta-1 do ${PLANET_MAPS} to płaskie mapy, dwa razy szersze niż wyższe.
 Aplikacja nawija je na kulę i sama dodaje światło. Lewy brzeg mapy musi pasować do prawego.

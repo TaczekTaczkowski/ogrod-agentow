@@ -1,4 +1,4 @@
-/* VT323 (OFL) z brzegami liter dosuniętymi do pikseli, patrz wyrownaj.py */
+/* VT323 (OFL): pikselowe pismo całej aplikacji, z brzegami liter dosuniętymi do pikseli. Ostre przy 20, 30 i 40 px. */
 @font-face {
   font-family: 'VT323';
   font-style: normal;

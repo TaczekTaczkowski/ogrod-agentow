@@ -2,6 +2,40 @@
 
 Najnowsze są na górze. Instrukcja obsługi jest w [README.md](README.md).
 
+## 24 grudnia 2026: nowy wygląd, Wigilia i pomoc w Roblox Studio
+
+Porównanie z commitem `cdd812a`.
+
+### Nowe funkcje
+
+- **Prostszy ekran**: ogród zajmuje całe okno, rozmowa wysuwa się po kliknięciu postaci, a przyciski są w jednym menu.
+- **Płynniejszy ruch**: sceny rysują się do 60 razy na sekundę zamiast około 24. Rysunki nadal są z tych samych pikseli.
+- **Komiksowe akcenty**: pikselowe rogi, obrys tuszem, twardy cień i raster z kropek. Przy rzadkich zdarzeniach pojawia się okrzyk: „BĘC!”, „PUF!”, „GOTOWE!” albo „UPS!”.
+- **Pikselowe pismo wszędzie**: wszystkie teksty aplikacji są w VT323, w rozmiarach 20, 30 i 40 px, w których litery są ostre. Paczka grafik może podać własną czcionkę.
+- **Nowe imiona**: Klapsa to teraz Marian Złota Rączka, Lukasówka to Gruszlock Holmes, Faworytka to Pablo Gruszkasso, Konferencja to Adam Gruszkiewicz, a Pestka to Egon Pestka. Zapisane rozmowy zostają.
+- **Wigilia**: 24 grudnia można zacząć kolację z gruszkami. Są opłatek, życzenia, prezenty, kolęda i puste miejsce dla Ciebie. Domyślne grafiki rysuje kod, a paczka może mieć własny stół.
+- **Pytania o projekt**: przy nowym ogrodzie lub grze można wybrać rodzaj i odpowiedzieć na trzy pytania. Odpowiedzi trafiają do pliku `POMYSL.md`, a Gruszko BÓG układa plan. Plan zawsze zatwierdza użytkownik, także przy Auto-zgodzie i w trybie Rozkaz.
+- **Przyciski w ogrodzie Roblox**: „Rozejrzyj się” (Marian opisuje grę), „Przetestuj” (Gruszlock uruchamia próbną grę i szuka błędów) i „Przed publikacją” (Gruszlock szuka między innymi luk dla oszustów, problemów z zapisem i podejrzanych skryptów).
+- **Kopia gry**: jedno kliknięcie kopiuje zapisany plik gry do folderu `kopie` w ogrodzie. Kopie nie trafiają do commitów.
+- **Gruszlock w Roblox Studio**: ogląda grę i ją testuje. Aplikacja odrzuca jego próby zmiany gry.
+- **Auto-zgoda w Roblox Studio**: przepuszcza zwykłą pracę nad otwartą grą i zapisuje ją w rozmowie. Otwieranie i zamykanie projektów, wysyłanie na konto i nieznane narzędzia nadal pytają. Wcześniej pytała o każdą zmianę.
+
+### Poprawki
+
+- Okno zgody dla Roblox Studio odróżnia `\n` zapisane w skrypcie od prawdziwego końca linii.
+- W czasie publikacji, commita i wysyłania na GitHuba gruszki z tego ogrodu czekają z rozpoczęciem pracy.
+- Nowy projekt o nazwie skasowanego nie pokazuje już adresu jego dawnej strony.
+- Sprawdzanie Studia czeka do 8 sekund, bo projekt może zgłosić się z opóźnieniem.
+
+### Co sprawdzono
+
+- Płynność zmierzono na pięciu ekranach w obu paczkach grafik: 60 klatek na sekundę.
+- Czcionkę sprawdzono na ekranach aplikacji w obu paczkach grafik, także w małym oknie.
+- Okrzyków „GOTOWE!” i „UPS!” ani dźwięku kolędy jeszcze nie sprawdzono w działającej aplikacji.
+- Plan, role w Studiu, kopie i blokadę publikacji sprawdzono na atrapie Claude.
+- W działającej aplikacji, na osobnych danych, sprawdzono planetę Roblox, pytania, przyciski i karty kont.
+- Nadal nie było prób z prawdziwym kontem Roblox, otwartym Studiem, publikacją na Vercelu ani planem ułożonym przez prawdziwego Claude.
+
 ## 23 grudnia 2026: paczki grafik, pamięć, Vercel i Roblox
 
 Porównanie z commitem `1172b61`.
@@ -79,13 +113,11 @@ Znalezione podczas czytania kodu, jeszcze niepoprawione:
 4. Escape na liście powiadomień prawdopodobnie przenosi też do ogrodu.
 5. Bardzo długie rozmowy mogą zwalniać aplikację.
 6. Wykrywanie kluczy zna tylko popularne rodzaje. Zwykłego hasła wpisanego w kod nie rozpozna.
-7. Okno zgody dla Roblox Studio pokazuje `\n` zapisane w tekście skryptu jak prawdziwy koniec linii.
-8. W trakcie publikowania strony gruszki mogą zacząć pracę i zmieniać pliki.
-9. Nowy projekt o nazwie skasowanego pokazuje adres jego dawnej strony.
+7. Gdy dwa ogrody Roblox pracują naraz, ich Klapsy mogą zmieniać grę otwartą w tym samym Studiu. Każda zmiana i tak czeka na zgodę.
 
 ## Do zrobienia
 
-- Roblox: próba z prawdziwym Studiem, potem kreator nowej gry i sprawdzone skille.
+- Roblox: próba z prawdziwym Studiem, potem sprawdzone skille dla rodzajów gier.
 - Ekran do pisania własnych skilli i wczytywanie `.claude/skills` z projektu (etap 4).
 - Tworzenie własnych agentów z imieniem, rolą, instrukcją i narzędziami (etap 5).
 - Testy automatyczne.

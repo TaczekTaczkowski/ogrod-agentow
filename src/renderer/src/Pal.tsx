@@ -5,7 +5,7 @@ import { Toasts } from './Notices'
 import { PalChat, type Talk } from './PalChat'
 import { track } from './Resize'
 import { BODY, drawPerch, Idol, IDOL } from './world/idol'
-import { grid } from './world/pixel'
+import { grid, smoothly } from './world/pixel'
 import { useSkin } from './world/skin'
 
 /** Środek bożka stojącego w samym rogu, licząc od boku ekranu. */
@@ -78,7 +78,7 @@ function Desk({ state }: { state: AppState }) {
   useEffect(() => {
     const made = new Idol(canvas.current!, (offset) => {
       walked.current = offset
-      if (walker.current && !drag.current?.on) walker.current.style.transform = `translateX(${mirror.current * Math.round(offset)}px)`
+      if (walker.current && !drag.current?.on) walker.current.style.transform = `translateX(${mirror.current * smoothly(offset)}px)`
     })
     idol.current = made
     if (state.visiting || state.office.open) made.leave()
@@ -199,7 +199,7 @@ function Desk({ state }: { state: AppState }) {
       setOpen(false)
       setHeld(true)
     }
-    walker.current!.style.transform = `translate(${grid(now.walked + now.dx)}px, ${grid(now.dy)}px)`
+    walker.current!.style.transform = `translate(${smoothly(now.walked + now.dx)}px, ${smoothly(now.dy)}px)`
     setNear(cloudUnder(body.current!))
   }
   const drop = async () => {
@@ -229,8 +229,8 @@ function Desk({ state }: { state: AppState }) {
     if (!me.still) {
       const goal = body.current!.getBoundingClientRect()
       const [dx, dy] = [box.left - goal.left, box.top - goal.top]
-      // Spada coraz szybciej, zawsze o pełne piksele gry
-      const frames = Array.from({ length: 17 }, (_, i) => ({ easing: 'steps(1)', transform: `translate(${grid(dx * (1 - i / 16))}px, ${grid(dy * (1 - (i / 16) ** 2))}px)` }))
+      // Spada coraz szybciej
+      const frames = Array.from({ length: 17 }, (_, i) => ({ transform: `translate(${dx * (1 - i / 16)}px, ${dy * (1 - (i / 16) ** 2)}px)` }))
       await place.animate(frames, { duration: 160 + Math.min(420, Math.hypot(dx, dy)), easing: 'linear' }).finished.catch(() => undefined)
     }
     me.puff()
@@ -300,8 +300,7 @@ async function fly(body: HTMLElement, leap: Leap, still: boolean): Promise<void>
   const frames = Array.from({ length: 25 }, (_, i) => {
     const at = leap.back ? 1 - i / 24 : i / 24
     const y = dy * at - Math.sin(at * Math.PI) * high
-    // Salto po ćwierć obrotu: piksele zostają kwadratowe i równe
-    return { easing: 'steps(1)', transform: `translate(${grid(dx * at)}px, ${grid(y)}px) rotate(${Math.round(at * 4) * (dx < 0 ? -90 : 90)}deg)` }
+    return { transform: `translate(${dx * at}px, ${y}px) rotate(${at * (dx < 0 ? -360 : 360)}deg)` }
   })
   await body.animate(frames, { duration: 1050, easing: 'linear' }).finished.catch(() => undefined)
 }

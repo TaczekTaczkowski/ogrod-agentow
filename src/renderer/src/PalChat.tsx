@@ -65,7 +65,7 @@ export function PalChat({ state, talk, setTalk, drafts, setDrafts, onClose, desk
           </button>
         )}
         <button className="pb light icon-button" aria-label="Zamknij rozmowę" title="Zamknij rozmowę" onClick={onClose}>
-          <span aria-hidden="true">×</span>
+          <Icon name="close" />
         </button>
       </div>
       <div className="chat-tabs heaven-tabs pal-tabs">

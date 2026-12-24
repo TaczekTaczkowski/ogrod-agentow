@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, type FormEvent, type ReactNode } from 'react'
 import { GOD_ID, type ActorId, type AgentState, type ChatMessage } from '../../shared/types'
-import { BrainBadge, Icon, Portrait } from './Icon'
+import { brainNote, Icon, Portrait } from './Icon'
 
 interface Props {
-  who: { id: ActorId; name: string; role: string; hello: string }
+  who: { id: ActorId; name: string; full?: string; role: string; hello: string }
   agent: AgentState
   theme: number
   draft: string
@@ -50,10 +50,8 @@ export function Conversation({ who, agent, theme, draft, setDraft, onSent, place
       <div className="chat-head">
         <Portrait id={who.id} theme={theme} size="big" />
         <div>
-          <h2>{who.name}</h2>
-          <p title={who.role}>
-            <BrainBadge agent={agent} full />
-          </p>
+          <h2>{who.full ?? who.name}</h2>
+          <p title={brainNote(agent)}>{who.role}</p>
         </div>
         {tools}
       </div>

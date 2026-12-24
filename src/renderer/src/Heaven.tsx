@@ -16,7 +16,7 @@ const SAYINGS = [
   'I rzekłem: niech się zbuduje. I się zbudowało.'
 ]
 
-/** Pikselowa strzałka w lewo. Prawa to jej odbicie. */
+/** Strzałka w lewo. Prawa to jej odbicie. */
 function Arrow() {
   return (
     <Icon name="arrow" />
@@ -129,10 +129,10 @@ export function HeavenScreen({ state, draft, setDraft, extras, guest, onGarden }
         {guest(() => scene.current?.shoulder() ?? null)}
         <header className="topbar">
           <div className="topbar-side">
-            <h1>{GOD_NAME}</h1>
-          </div>
-          <div className="topbar-actions topbar-right">
-            {extras}
+            <div className="topbar-line">
+              {extras}
+              <h1>{GOD_NAME}</h1>
+            </div>
           </div>
         </header>
         {saying && (
@@ -154,9 +154,9 @@ export function HeavenScreen({ state, draft, setDraft, extras, guest, onGarden }
             )}
             <button className="pb held" style={{ left: spot.cx, top: spot.labelY }} title={`Wejdź do ogrodu: ${garden.path}`} onClick={() => onGarden(garden.path)}>
               {garden.name}
-              <small aria-live="polite">
-                {worldStatus(garden)}
-                {gardens.length > 1 && ` · ${held + 1} z ${gardens.length}`}
+              <small aria-live="polite" className="bits">
+                <span>{worldStatus(garden)}</span>
+                {gardens.length > 1 && <span>{`${held + 1} z ${gardens.length}`}</span>}
               </small>
             </button>
           </>
@@ -217,7 +217,7 @@ function GitPanel({ state }: { state: AppState }) {
     }
   }, [state.gitVersion, count])
 
-  if (!list) return <p className="hint">Czytam commity...</p>
+  if (!list) return <p className="hint">Czytam commity…</p>
   if (!list.length) return <p className="hint">Nie masz jeszcze żadnego ogrodu.</p>
   return (
     <ul className="offers repos">
@@ -277,7 +277,7 @@ function Publish({ path, site, busy }: { path: string; site: string | null; busy
         </div>
       ) : (
         <button className="pb light push" disabled={busy || step !== 'rest'} onClick={() => void check()}>
-          {step === 'checking' ? 'Sprawdzam...' : step === 'sending' ? 'Publikuję, to może potrwać kilka minut...' : site ? 'Opublikuj nową wersję' : 'Opublikuj na Vercelu'}
+          {step === 'checking' ? 'Sprawdzam…' : step === 'sending' ? 'Publikuję, to może potrwać kilka minut…' : site ? 'Opublikuj nową wersję' : 'Opublikuj na Vercelu'}
         </button>
       )}
       {result && (
@@ -313,9 +313,9 @@ function Repository({ info, busy, world, site }: { info: GitInfo; busy: boolean;
   return (
     <li className="pb repository">
       <h3>{info.name}</h3>
-      <p>
-        {info.repo ? (info.changes ? `Niezapisane pliki: ${info.changes}` : 'Wszystko zapisane') : 'Bez commitów. Pierwszy założy repozytorium.'}
-        {info.ahead > 0 && ` · do wysłania: ${info.ahead}`}
+      <p className="bits">
+        <span>{info.repo ? (info.changes ? `Niezapisane pliki: ${info.changes}` : 'Wszystko zapisane') : 'Bez commitów. Pierwszy założy repozytorium.'}</span>
+        {info.ahead > 0 && <span>Do wysłania: {info.ahead}</span>}
       </p>
       {info.link ? (
         <button className="link" title="Otwórz na GitHubie" onClick={() => void window.garden.openRepo(info.path)}>
@@ -334,7 +334,7 @@ function Repository({ info, busy, world, site }: { info: GitInfo; busy: boolean;
       )}
       {info.ahead > 0 && (
         <button className="pb dark push" disabled={running || busy} onClick={() => void run(window.garden.push(info.path))}>
-          {running ? 'Chwila...' : info.remote ? 'Wyślij na GitHuba' : 'Załóż prywatne repozytorium i wyślij'}
+          {running ? 'Chwila…' : info.remote ? 'Wyślij na GitHuba' : 'Załóż prywatne repozytorium i wyślij'}
         </button>
       )}
       {world === 'zwykly' && <Publish path={info.path} site={site} busy={busy || running} />}
@@ -349,8 +349,10 @@ function Repository({ info, busy, world, site }: { info: GitInfo; busy: boolean;
           {commits.map((commit, index) => (
             <li key={commit.id} data-local={index < info.ahead} title={index < info.ahead ? 'Jeszcze nie na GitHubie' : 'Na GitHubie'}>
               {commit.text}
-              <small>
-                {ago(commit.at)} · {commit.author} · {commit.id}
+              <small className="bits">
+                <span>{ago(commit.at)}</span>
+                <span>{commit.author}</span>
+                <span>{commit.id}</span>
               </small>
             </li>
           ))}

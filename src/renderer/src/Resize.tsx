@@ -82,13 +82,16 @@ export function Grips({ x, y, measure, onSize, onStart, onEnd }: {
   )
 }
 
+/** Szerokość panelu, dopóki użytkownik jej nie zmieni. */
+export const SIDE = 360
+
 /** Panel rozmowy z boku okna. Lewą krawędź można pociągnąć, a szerokość zostaje zapamiętana. */
-export function SidePanel({ state, className = '', label, children }: { state: AppState; className?: string; label: string; children: ReactNode }) {
+export function SidePanel({ state, className = '', label, open, children }: { state: AppState; className?: string; label: string; /** Podane: panel wysuwa się nad ogrodem. Bez tego stoi obok na stałe. */ open?: boolean; children: ReactNode }) {
   const panel = useRef<HTMLElement>(null)
   const [side, setSide] = useState(state.layout.side)
   const latest = useRef(side)
   return (
-    <aside ref={panel} className={`chat ${className}`} aria-label={label} style={side ? { ['--side' as string]: `${side}px` } : undefined}>
+    <aside ref={panel} className={`chat ${className} ${open === undefined ? '' : 'drawer'}`} data-open={open} inert={open === false} aria-label={label} style={side ? { ['--side' as string]: `${side}px` } : undefined}>
       <Grips
         x="left"
         measure={() => ({ w: panel.current!.offsetWidth, h: 0 })}

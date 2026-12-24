@@ -1,4 +1,4 @@
-import { line, RES, type Ctx } from './pixel'
+import { line, RES, shrink, zoomOf, type Ctx } from './pixel'
 import { sizeOf, skin } from './skin'
 
 /** Obrazek z paczki. Brak: rysuje kod. */
@@ -26,8 +26,9 @@ export function stamp(ctx: Ctx, path: string, x: number, y: number, { kx = 1, ky
   if (turn) ctx.rotate(turn)
   ctx.scale(kx, ky)
   ctx.imageSmoothingEnabled = image.width > w * (ctx.res ?? RES)
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(image, -px, -py, w, h)
+  // Skala zaokrąglona w górę do ćwiartki, żeby rosnący rekwizyt nie robił nowej kopii co klatkę
+  const k = Math.ceil(Math.max(Math.abs(kx), Math.abs(ky)) * 4) / 4
+  ctx.drawImage(shrink(image, w * k * (ctx.res ?? RES) * zoomOf(ctx)), -px, -py, w, h)
   ctx.restore()
   return true
 }

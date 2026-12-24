@@ -17,7 +17,9 @@ const listeners = new Set<() => void>()
 export const skin = (): Pack<HTMLCanvasElement> | null => worn
 
 /** Ile pikseli płótna przypada na piksel gry. Zwykle jeden, a przy gęstych obrazkach tyle, ile ma ekran. */
-export const density = (): number => (dense && worn ? Math.max(2, Math.min(4, Math.round(1.6 * devicePixelRatio))) : 1)
+export const density = (): number => (dense && worn ? fluid() : 1)
+/** Gęstość płótna, po którym coś się rusza: jeden krok to jeden piksel ekranu, także w pikselozie. */
+export const fluid = (): number => Math.max(2, Math.min(4, Math.round(1.6 * devicePixelRatio)))
 export const sizeOf = (image: HTMLCanvasElement) => sizes.get(image)
 /** Zapisuje, ile jednostek rysunku ma gęste płótno narysowane w aplikacji. */
 export function sized(image: HTMLCanvasElement, w: number, h: number): HTMLCanvasElement {

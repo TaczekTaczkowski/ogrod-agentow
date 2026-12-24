@@ -42,7 +42,7 @@ export function LoginNeeded({ problem }: { problem: AccountProblem | null }) {
   if (!problem) return null
   return (
     <div className="pb waiting login-needed" role="status">
-      <p>{problem === 'login' ? 'Uruchom `claude` w terminalu i się zaloguj.' : 'To połączenie nie używa planu Claude. Zaloguj się na konto z planem.'}</p>
+      <p>{problem === 'login' ? <>Uruchom <code>claude</code> w terminalu i się zaloguj.</> : 'To połączenie nie używa planu Claude. Zaloguj się na konto z planem.'}</p>
       <button className="pb dark" onClick={() => void window.garden.connect('claude')}>
         Otwórz logowanie
       </button>

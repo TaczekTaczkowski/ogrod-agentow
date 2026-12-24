@@ -5,8 +5,11 @@ import { remember, sizeOf, sized } from './skin'
 // 2x2 piksele ekranu. Sceny liczymy w jednostkach po 4 piksele CSS (2,5 piksela gry),
 // a postacie w mniejszych jednostkach, po 2 piksele gry.
 
-/** dense: ile pikseli płótna ma jeden piksel gry. */
-export type Ctx = CanvasRenderingContext2D & { res?: number; dense?: number }
+/**
+ * dense: ile razy gęściej rysujemy szczegóły (1 to pikseloza, więcej to paczki o wysokiej rozdzielczości).
+ * zoom: ile pikseli płótna ma piksel gry. Rysunek trzyma się pikseli gry, a przesuwa się co piksel płótna, więc ruch jest płynny.
+ */
+export type Ctx = CanvasRenderingContext2D & { res?: number; dense?: number; zoom?: number }
 export const GRID = 1.6
 export const SCALE = 4
 /** Piksele gry na jednostkę: sceny i postaci. */
@@ -17,6 +20,21 @@ export const PX = 1 / RES
 export const INK = '#3a2117'
 
 export const snap = (value: number, res = FINE): number => Math.round(value * res) / res
+export const zoomOf = (ctx: Ctx): number => ctx.zoom ?? ctx.dense ?? 1
+/** Wyrównuje do piksela płótna: do rzeczy, które się ruszają. Rysuj je po translate(), a nie w ruchomych współrzędnych. */
+export const glide = (ctx: Ctx, value: number): number => snap(value, (ctx.res ?? RES) * zoomOf(ctx))
+/** To samo dla elementów strony: co piksel ekranu. */
+export const smoothly = (value: number): number => Math.round(value * devicePixelRatio) / devicePixelRatio
+/** Czy pora na następną klatkę. Gdy okno jest w tle, wystarczy połowa, żeby nie grzać komputera. */
+export const due = (elapsed: number): boolean => elapsed >= 1000 / (document.hasFocus() ? 60 : 30) - 4
+/** Przesuwa rysunek o ułamek piksela gry bez rozmycia. */
+export function moved(ctx: Ctx, x: number, y: number, paint: () => void): void {
+  ctx.save()
+  ctx.translate(glide(ctx, x), glide(ctx, y))
+  paint()
+  ctx.restore()
+}
+
 /** Wyrównuje piksele CSS do siatki. */
 export const grid = (value: number): number => Math.round(value / GRID) * GRID
 
@@ -26,29 +44,31 @@ export function pen(canvas: HTMLCanvasElement, res = RES): Ctx {
   return ctx
 }
 
-/** Dopasowuje płótno do miejsca: jeden piksel płótna to zawsze jeden piksel siatki. */
-export function fit(ctx: Ctx, width: number, height: number, dense = 1): void {
+/** Dopasowuje płótno do miejsca: piksel siatki to zawsze pełna liczba pikseli płótna. */
+export function fit(ctx: Ctx, width: number, height: number, dense = 1, zoom = dense): void {
   const { canvas } = ctx
   const [wide, tall] = [Math.max(1, Math.ceil(width / GRID)), Math.max(1, Math.ceil(height / GRID))]
-  canvas.width = wide * dense
-  canvas.height = tall * dense
+  canvas.width = wide * zoom
+  canvas.height = tall * zoom
   canvas.style.width = `${wide * GRID}px`
   canvas.style.height = `${tall * GRID}px`
   ctx.dense = dense
+  ctx.zoom = zoom
   ctx.imageSmoothingEnabled = false
-  const res = (ctx.res ?? RES) * dense
+  const res = (ctx.res ?? RES) * zoom
   ctx.setTransform(res, 0, 0, res, 0, 0)
 }
 
-export function layer(width: number, height: number, res = RES, dense = 1): Ctx {
+export function layer(width: number, height: number, res = RES, dense = 1, zoom = dense): Ctx {
   const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.ceil(width * res)) * dense
-  canvas.height = Math.max(1, Math.ceil(height * res)) * dense
+  canvas.width = Math.max(1, Math.ceil(width * res)) * zoom
+  canvas.height = Math.max(1, Math.ceil(height * res)) * zoom
   const ctx = pen(canvas, res)
   ctx.imageSmoothingEnabled = false
   ctx.dense = dense
-  ctx.scale(res * dense, res * dense)
-  if (dense > 1) sized(canvas, canvas.width / dense / res, canvas.height / dense / res)
+  ctx.zoom = zoom
+  ctx.scale(res * zoom, res * zoom)
+  if (dense > 1) sized(canvas, canvas.width / zoom / res, canvas.height / zoom / res)
   return ctx
 }
 
@@ -56,8 +76,8 @@ export function layer(width: number, height: number, res = RES, dense = 1): Ctx 
 export function fine(ctx: Ctx, x: number, y: number, paint: () => void): void {
   const res = ctx.res ?? RES
   ctx.save()
-  const dense = ctx.dense ?? 1
-  ctx.setTransform(FINE * dense, 0, 0, FINE * dense, Math.round(x * res) * dense, Math.round(y * res) * dense)
+  const zoom = zoomOf(ctx)
+  ctx.setTransform(FINE * zoom, 0, 0, FINE * zoom, Math.round(x * res * zoom), Math.round(y * res * zoom))
   ctx.res = FINE
   paint()
   ctx.res = res
@@ -74,6 +94,7 @@ export function turned(ctx: Ctx, angle: number, x: number, y: number, paint: (ct
   if (spare.canvas.width !== width || spare.canvas.height !== height) Object.assign(spare.canvas, { width, height })
   spare.res = ctx.res
   spare.dense = ctx.dense
+  spare.zoom = ctx.zoom
   spare.setTransform(1, 0, 0, 1, 0, 0)
   spare.imageSmoothingEnabled = false
   spare.clearRect(0, 0, width, height)
@@ -89,18 +110,38 @@ export function turned(ctx: Ctx, angle: number, x: number, y: number, paint: (ct
   ctx.restore()
 }
 
+const shrunk = new WeakMap<HTMLCanvasElement, Map<number, HTMLCanvasElement>>()
+
+/** Duży obrazek z paczki zmniejszony raz, do szerokości potrzebnej na płótnie. Zmniejszanie co klatkę dławiło kartę graficzną. */
+export function shrink(image: HTMLCanvasElement, wide: number): HTMLCanvasElement {
+  wide = Math.ceil(wide)
+  if (image.width <= wide * 1.1) return image
+  let sizes = shrunk.get(image)
+  if (!sizes) shrunk.set(image, (sizes = new Map()))
+  let small = sizes.get(wide)
+  if (!small) {
+    small = document.createElement('canvas')
+    small.width = wide
+    small.height = Math.max(1, Math.round((image.height * wide) / image.width))
+    const c = small.getContext('2d')!
+    c.imageSmoothingQuality = 'high'
+    c.drawImage(image, 0, 0, small.width, small.height)
+    sizes.set(wide, small)
+  }
+  return small
+}
+
 /** Rysuje gotową warstwę piksel w piksel, a gęsty obrazek z paczki gładko i w jego własnym rozmiarze. */
 export function blit(ctx: Ctx, image: HTMLCanvasElement, x: number, y: number): void {
   const res = ctx.res ?? RES
   const size = sizeOf(image)
   if (size && image.width > size.w * res) {
     ctx.imageSmoothingEnabled = true
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(image, x, y, size.w, size.h)
+    ctx.drawImage(shrink(image, size.w * res * zoomOf(ctx)), x, y, size.w, size.h)
     ctx.imageSmoothingEnabled = false
     return
   }
-  ctx.drawImage(image, snap(x, res), snap(y, res), image.width / res, image.height / res)
+  ctx.drawImage(image, glide(ctx, x), glide(ctx, y), image.width / res, image.height / res)
 }
 
 /** Miękki cień pod postacią. Używany przy gęstych paczkach zamiast kratki. */
@@ -162,13 +203,13 @@ export function box(ctx: Ctx, color: string, x: number, y: number, w = 1, h = 1)
   }
   const level = Math.round(alpha * 4)
   if (!level) return
-  // Kratka idzie wprost w piksele płótna, bez skalowania, więc się nie rozmywa.
+  // Kratka idzie wprost w piksele gry, więc się nie rozmywa.
   const now = ctx.getTransform()
   ctx.save()
   ctx.globalAlpha = 1
-  const dense = ctx.dense ?? 1
+  const zoom = zoomOf(ctx)
   ctx.imageSmoothingEnabled = false
-  ctx.setTransform(dense, 0, 0, dense, Math.round(now.e), Math.round(now.f))
+  ctx.setTransform(zoom, 0, 0, zoom, Math.round(now.e), Math.round(now.f))
   ctx.fillStyle = weave(ctx, color, Math.min(3, level))
   ctx.fillRect(now.a < 0 ? -left - wide : left, top, wide, tall)
   ctx.restore()

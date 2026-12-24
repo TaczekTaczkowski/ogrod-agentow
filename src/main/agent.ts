@@ -12,7 +12,7 @@ import type {
 import { EFFORTS, GOD_ID, OFFICE_ID, TREE_ID, type ActorId, type AgentState, type Ask, type Brain, type ChatMessage, type Limits } from '../shared/types.ts'
 import type { Remembered } from './memory.ts'
 import { accountProblem, readLimits } from './limits.ts'
-import { describeStudio, onlyLooks, STUDIO_BLOCKED, STUDIO_TOOLS, studioServer } from './studio.ts'
+import { beyondRole, describeStudio, onlyLooks, STUDIO_BLOCKED, STUDIO_TOOLS, studioServer, type StudioRole } from './studio.ts'
 import { persona } from './personas.ts'
 import type { Slots } from './slots.ts'
 
@@ -25,8 +25,8 @@ const READ_ONLY = new Set(['Read', 'Glob', 'Grep'])
 export const TEXT = {
   login: 'Uruchom `claude` w terminalu i się zaloguj.',
   notPlan:
-    'Zatrzymałam się, bo to połączenie nie używa logowania z planu Claude i mogłoby kosztować osobno. Uruchom `claude` w terminalu, wpisz /login i wybierz konto z planem.',
-  budget: 'Zatrzymałam się: to zadanie doszło do bezpiecznika zużycia (1 $ szacunkowo). Napisz, jeśli mam kontynuować.',
+    'Praca zatrzymana, bo to połączenie nie używa logowania z planu Claude i mogłoby kosztować osobno. Uruchom `claude` w terminalu, wpisz /login i wybierz konto z planem.',
+  budget: 'Praca zatrzymana: to zadanie doszło do bezpiecznika zużycia (1 $ szacunkowo). Napisz, jeśli mam kontynuować.',
   stopped: 'Zatrzymano.',
   overloaded: 'Claude jest teraz przeciążony. Spróbuj ponownie za chwilę.',
   noFolder: 'Nie widzę folderu tego projektu. Może został przeniesiony albo usunięty.',
@@ -181,8 +181,10 @@ export interface AgentContext {
   brain: () => Brain
   /** Własne narzędzia. Nowy zestaw na każdą rozmowę. */
   tools?: () => McpSdkServerConfigWithInstance
-  /** Gra na Roblox. tools: ta postać ma też narzędzia Roblox Studio. */
-  studio?: () => { tools: boolean; note: string } | null
+  /** Gra na Roblox. role: ta postać ma też narzędzia Roblox Studio. */
+  studio?: () => { role: StudioRole | null; note: string } | null
+  /** Kończy się, gdy można zacząć: w czasie publikacji i commita nikt nie zmienia plików. */
+  ready?: () => Promise<unknown> | undefined
   /** Dodatkowe foldery do czytania. */
   folders?: () => string[]
   /** Czy zadania z rozkazu mogą teraz zmieniać pliki projektu bez pytania. */
@@ -411,6 +413,7 @@ export class Agent {
 
     let freeSlot: (() => void) | null = null
     try {
+      await Promise.race([this.context.ready?.(), finished])
       freeSlot = await slots.acquire(run.abort.signal, id in OWN_TOOLS, this.context.skipQueue)
       if (!freeSlot || run.ended) return
       if (!existsSync(folder)) return this.halt(run, TEXT.noFolder)
@@ -418,7 +421,7 @@ export class Agent {
       if (this.returning) past = await this.comeBack(before, at)
       if (run.ended || run.abort.signal.aborted) return
       const studio = this.context.studio?.() ?? null
-      const servers = { ...(tools && { [OWN_TOOLS[id]!]: tools() }), ...(studio?.tools && studioServer()) }
+      const servers = { ...(tools && { [OWN_TOOLS[id]!]: tools() }), ...(studio?.role && studioServer()) }
       const role = studio ? `${persona(id)}\n\n${studio.note}` : persona(id)
       run.query = query({
         prompt: prompt(),
@@ -433,7 +436,7 @@ export class Agent {
           effort: brain.effort,
           tools: services ? ['ToolSearch'] : tools ? [...READ_ONLY] : TOOLS,
           ...(services && { disallowedTools: services.blocked() }),
-          ...(studio?.tools && { disallowedTools: STUDIO_BLOCKED }),
+          ...(studio?.role && { disallowedTools: STUDIO_BLOCKED }),
           ...(Object.keys(servers).length && { mcpServers: servers }),
           additionalDirectories: this.context.folders?.() ?? [],
           permissionMode: 'default',
@@ -526,8 +529,10 @@ export class Agent {
       this.say('note', `Zmienia plik: ${relative(this.context.folder, String(target))}`)
       return allow
     }
-    // Podglądanie gry nic nie zmienia. Reszta narzędzi Studia zawsze czeka na użytkownika.
+    // Podglądanie gry nic nie zmienia. Resztę narzędzi Studia zatwierdza użytkownik albo jego Auto-zgoda.
     if (onlyLooks(tool)) return allow
+    const role = tool.startsWith(STUDIO_TOOLS) && this.context.studio?.()?.role
+    if (role === null || (role && beyondRole(role, tool))) return deny('Nie możesz zmieniać gry. Opisz, co trzeba zrobić, a zajmie się tym Marian.')
     let question: Omit<Ask, 'id'> = tool.startsWith(STUDIO_TOOLS) ? describeStudio(tool, input) : describe(tool, input)
     if (tool.startsWith(STUDIO_TOOLS)) question.detail = reveal(question.detail)
     if ((own || this.context.services) && this.context.decide) {
@@ -540,7 +545,8 @@ export class Agent {
     if (typeof input.command === 'string' && SENDS_OUT.test(input.command)) question.manual = true
     if (this.mayPass(question)) {
       // W rozmowie zostaje ślad. Komenda w całości, a przy pliku sama ścieżka.
-      this.say('note', `Zezwolono automatycznie: ${typeof input.command === 'string' ? question.detail : question.detail.split('\n')[0]}`)
+      if (tool.startsWith(STUDIO_TOOLS)) this.say('note', `Zezwolono automatycznie. ${question.question}\n${question.detail.length > 2000 ? `${question.detail.slice(0, 2000)}\n(dalej ucięte)` : question.detail}`)
+      else this.say('note', `Zezwolono automatycznie: ${typeof input.command === 'string' ? question.detail : question.detail.split('\n')[0]}`)
       return allow
     }
     return new Promise((resolve) => {

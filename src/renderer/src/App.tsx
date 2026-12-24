@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import { AGENT_IDS, AGENT_NAMES, GOD_ID, OFFICE_ID, TREE_ID, isRead, type AgentId, type AppState, type Notice, type OpenTarget, type SpeakerId } from '../../shared/types'
 import { AGENTS, JESION, PESTKA, type AgentCard } from './data'
+import { FeastBar, useEve, type Feast } from './Feast'
 import { Garden, type Command } from './Garden'
 import { LimitsPanel } from './Panels'
 import { GalaxyScreen, PlanetScreen } from './Space'
 import { Conversation } from './Conversation'
 import { HeavenScreen } from './Heaven'
-import { Icon, Portrait, portraitOf } from './Icon'
+import { Icon, portraitOf } from './Icon'
 import { Nav, type Screen } from './Nav'
-import { Bell, iconKey, Toasts } from './Notices'
+import { iconKey, Toasts } from './Notices'
 import { PalChat, type Drafts, type Talk } from './PalChat'
-import { AutoAllow } from './AutoAllow'
-import { SidePanel } from './Resize'
+import { SIDE, SidePanel } from './Resize'
+import { StudioKit } from './Studio'
 import { DetachButton, LoginNeeded, TalkAway, talkSpeaker } from './Talk'
 import { Visitor } from './Visitor'
+import { grid } from './world/pixel'
 import { useSkin } from './world/skin'
 import { Storm } from './world/storm'
 
@@ -38,13 +40,17 @@ function Screens({ state }: { state: AppState }) {
   // Gdy rozmowa jest w osobnym oknie, wybór postaci jest wspólny dla obu okien.
   const selected = talkSpeaker(state) ?? picked
   const apart = !!state.talk
+  // Rozmowa wysuwa się dopiero po kliknięciu postaci, więc na co dzień widać cały ogród.
+  const [opened, setOpened] = useState(false)
   const setSelected = useCallback(
     (id: SpeakerId) => {
       setPicked(id)
-      if (apart) void window.garden.turnTalk(id)
+      if (apart) void window.garden.openTalk(id)
+      else setOpened(true)
     },
     [apart]
   )
+  const talking = opened && !apart
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   // Światełka z poprzedniego ogrodu albo sprzed otwarcia okna już nie lecą.
   const seenGift = useRef(state.gift?.id ?? 0)
@@ -93,23 +99,37 @@ function Screens({ state }: { state: AppState }) {
   }, [state.helper, state.office.open, apart])
   const visitor = (follow?: () => { x: number; y: number } | null) => {
     const where = screen === 'garden' && !active ? 'planet' : screen
-    return state.helper && <Visitor key={where} state={state} screen={where} follow={follow} open={chatting} onClick={() => (apart ? void window.garden.openTalk(OFFICE_ID) : setChatting(!chatting))} />
+    return state.helper && <Visitor key={where} state={state} screen={where} feast={!!feast} follow={follow} open={chatting} onClick={() => (apart ? void window.garden.openTalk(OFFICE_ID) : setChatting(!chatting))} />
   }
   // To, na co użytkownik właśnie patrzy, nie potrzebuje dymka.
   const hide = useCallback(
     (notice: Notice) =>
       isRead(notice, state.talk, active) ||
       (document.hasFocus() &&
-      ((chatting && notice.who === talk) || (notice.who !== OFFICE_ID && (notice.garden ? screen === 'garden' && notice.garden === active && notice.speaker === selected : screen === 'heaven')))),
-    [screen, active, selected, chatting, talk, state.talk]
+      ((chatting && notice.who === talk) || (notice.who !== OFFICE_ID && (notice.garden ? screen === 'garden' && notice.garden === active && notice.speaker === selected && talking : screen === 'heaven')))),
+    [screen, active, selected, talking, chatting, talk, state.talk]
   )
+  const [feast, setFeast] = useState<Feast | null>(null)
+  const party = (on: boolean) => travel('garden', () => setFeast(on ? { key: 1, act: 'start', carol: false } : null))
   const toGarden = () => travel('garden')
+  const here = screen === 'garden' && !active ? 'planet' : screen
   const extras = (
-    <>
-      <Nav state={state} here={screen === 'garden' && !active ? 'planet' : screen} go={travel} />
-      <Bell notices={state.notices} seen={seen} onSeen={() => setSeen(state.notices.at(-1)?.id ?? 0)} onOpen={openNotice} />
-      <AutoAllow on={state.autoAllow} />
-    </>
+    <Nav
+      state={state}
+      here={here}
+      go={travel}
+      seen={seen}
+      onSeen={() => setSeen(state.notices.at(-1)?.id ?? 0)}
+      onNotice={openNotice}
+      onPlant={
+        here === 'garden' && !state.planted
+          ? () => {
+              void window.garden.plant()
+              setSelected('pestka')
+            }
+          : undefined
+      }
+    />
   )
   const setDraft = (text: string) => setDrafts((all) => ({ ...all, [GOD_ID]: text }))
   return (
@@ -134,9 +154,9 @@ function Screens({ state }: { state: AppState }) {
       ) : screen === 'galaxy' ? (
         <GalaxyScreen state={state} extras={extras} guest={visitor()} />
       ) : screen === 'planet' || !active ? (
-        <PlanetScreen state={state} extras={extras} guest={visitor()} onEnter={toGarden} />
+        <PlanetScreen state={state} extras={extras} guest={visitor()} onEnter={toGarden} onPlan={() => travel('heaven')} />
       ) : (
-        <Main state={state} extras={extras} guest={visitor()} selectedId={selected} setSelectedId={setSelected} drafts={drafts} setDrafts={setDrafts} seenGift={seenGift} />
+        <Main state={state} extras={extras} guest={visitor()} selectedId={selected} setSelectedId={setSelected} open={talking} onClose={() => setOpened(false)} drafts={drafts} setDrafts={setDrafts} seenGift={seenGift} feast={feast} setFeast={setFeast} party={party} />
       )}
       </div>
     </>
@@ -198,13 +218,21 @@ interface MainProps {
   extras: ReactNode
   guest: ReactNode
   selectedId: SpeakerId
+  /** Wybiera postać i wysuwa rozmowę z nią. */
   setSelectedId: (id: SpeakerId) => void
+  open: boolean
+  onClose: () => void
   drafts: Record<string, string>
   setDrafts: Dispatch<SetStateAction<Record<string, string>>>
   seenGift: RefObject<number>
+  feast: Feast | null
+  setFeast: (feast: Feast) => void
+  /** Zaczyna albo kończy Wigilię. */
+  party: (on: boolean) => void
 }
 
-function Main({ state, extras, guest, selectedId, setSelectedId, drafts, setDrafts, seenGift }: MainProps) {
+function Main({ state, extras, guest, selectedId, setSelectedId, open, onClose, drafts, setDrafts, seenGift, feast, setFeast, party }: MainProps) {
+  const eve = useEve()
   const [command, setCommand] = useState<Command | null>(null)
 
   const garden = state.gardens.find((other) => other.path === state.active)
@@ -212,8 +240,8 @@ function Main({ state, extras, guest, selectedId, setSelectedId, drafts, setDraf
   const agents = (state.planted ? [...AGENTS, PESTKA] : AGENTS) as Pear[]
   const pear = agents.find((agent) => agent.id === selectedId)
   const card = pear ?? JESION
-  // Ktoś inny w tym ogrodzie też może czekać na zgodę.
-  const waiting = [JESION, ...agents].filter((other) => other.id !== card.id && state.agents[other.id].asks.length)
+  // Prośby o zgodę widać zawsze, także gdy rozmowa jest schowana albo dotyczy kogoś innego.
+  const waiting = [JESION, ...agents].filter((other) => !(open && other.id === card.id) && state.agents[other.id].asks.length)
 
   const [gift, setGift] = useState<{ key: number; agent: AgentId } | null>(null)
   useEffect(() => {
@@ -222,36 +250,50 @@ function Main({ state, extras, guest, selectedId, setSelectedId, drafts, setDraf
     seenGift.current = latest.id
     if (!latest.garden || latest.garden === state.active) setGift({ key: latest.id, agent: latest.agent })
   }, [state.gift, state.active, seenGift])
-  // Po wejściu do ogrodu można od razu pisać.
-  useEffect(() => document.getElementById('msg')?.focus({ preventScroll: true }), [])
+  // Po wysunięciu rozmowy można od razu pisać, a Escape ją chowa.
+  useEffect(() => {
+    if (!open) return
+    document.getElementById('msg')?.focus({ preventScroll: true })
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, card.id])
+  const side = Math.min(state.layout.side ?? SIDE, Math.max(SIDE, innerWidth - 620))
+  const shift = useShift(open ? side : 0, card.id)
 
   const agent = state.agents[card.id]
   const draftKey = `${state.active}|${card.id}`
   const draft = drafts[draftKey] ?? ''
 
   return (
-    <div className="app" data-theme={theme}>
+    <div className="app" data-theme={feast ? 2 : theme} style={{ ['--room' as string]: `${open ? side : 0}px` }}>
       <main className="garden">
-        <Garden state={state} agents={agents} selected={card.id} theme={theme} command={command} gift={gift} onSelect={setSelectedId} />
-
-        {guest}
+        {/* Scena się nie zmniejsza, tylko przesuwa, więc postacie nie skaczą. */}
+        <div className="stage" style={{ transform: shift ? `translateX(${-shift}px)` : undefined }}>
+          <Garden
+            state={state}
+            agents={agents}
+            selected={open ? card.id : null}
+            theme={theme}
+            command={command}
+            gift={gift}
+            feast={feast}
+            onSelect={(id) => {
+              // Przy wigilijnym stole kliknięcie to pogawędka, a nie praca.
+              if (!feast || state.agents[id].status !== 'idle') setSelectedId(id)
+            }}
+          />
+          {guest}
+        </div>
 
         <header className="topbar">
           <div className="topbar-side">
-            <h1>{garden?.name}</h1>
-            <div className="topbar-actions topbar-left">
+            <div className="topbar-line">
               {extras}
-              {!state.planted && (
-                <button
-                  className="pb light icon-button"
-                  aria-label="Zasadź agenta"
-                  title="Zasadź agenta"
-                  onClick={() => {
-                    void window.garden.plant()
-                    setSelectedId('pestka')
-                  }}
-                >
-                  <Icon name="sprout" />
+              <h1 title={garden?.name}>{garden?.name}</h1>
+              {eve && !feast && (
+                <button className="pb allow feast-start" onClick={() => party(true)}>
+                  Zacznij Wigilię
                 </button>
               )}
             </div>
@@ -261,18 +303,22 @@ function Main({ state, extras, guest, selectedId, setSelectedId, drafts, setDraf
           </div>
         </header>
 
-        <Shed key={card.id} state={state} pear={pear} />
+        <footer className="garden-foot">
+          {!open && !feast && <LoginNeeded problem={state.accountProblem} />}
+          {!open && <Waiting who={waiting} onShow={setSelectedId} />}
+          {feast ? (
+            <FeastBar feast={feast} onChange={setFeast} onEnd={() => party(false)} />
+          ) : (
+            !open && (
+              <button className="pb light start" title="Napisz do Jesiona, a on rozdzieli pracę. Możesz też kliknąć gruszkę" onClick={() => setSelectedId(TREE_ID)}>
+                Co robimy?
+              </button>
+            )
+          )}
+        </footer>
       </main>
 
-      <SidePanel state={state} label="Rozmowa z agentem">
-        <div className="chat-tabs">
-          {[JESION, ...agents].map((other) => (
-            <button key={other.id} className="pb" aria-pressed={other.id === card.id} aria-label={other.name} title={other.name} onClick={() => setSelectedId(other.id)}>
-              <Portrait id={other.id} theme={theme} size="small" />
-            </button>
-          ))}
-          {!state.talk && <DetachButton who={card.id} draft={draft} onDone={() => setDrafts((all) => ({ ...all, [draftKey]: '' }))} />}
-        </div>
+      <SidePanel state={state} label="Rozmowa z agentem" open={open}>
         {state.talk ? (
           <TalkAway who={card.id} />
         ) : (
@@ -286,72 +332,100 @@ function Main({ state, extras, guest, selectedId, setSelectedId, drafts, setDraf
           onSent={(text) => setCommand({ key: Date.now(), text: pear ? `${card.name}: ${text}` : text })}
           placeholder={pear ? 'Co mam zrobić?' : 'Co robimy?'}
           disabled={!state.active}
+          tools={
+            <div className="chat-tools">
+              <DetachButton who={card.id} draft={draft} onDone={() => setDrafts((all) => ({ ...all, [draftKey]: '' }))} />
+              <button className="pb light icon-button" aria-label="Schowaj rozmowę" title="Schowaj rozmowę (Escape)" onClick={onClose}>
+                <Icon name="close" />
+              </button>
+            </div>
+          }
           above={
             <>
               <LoginNeeded problem={state.accountProblem} />
-              {waiting.map((other) => (
-                <button key={other.id} className="pb waiting" onClick={() => setSelectedId(other.id)}>
-                  {other.name} czeka na Twoją zgodę. Pokaż
-                </button>
-              ))}
+              <Waiting who={waiting} onShow={setSelectedId} />
             </>
           }
-        />
+        >
+          <Kit key={card.id} state={state} pear={pear} studio={garden?.world === 'roblox' && <StudioKit key={garden.path} busy={garden.working > 0} onJob={setSelectedId} />} />
+        </Conversation>
         )}
       </SidePanel>
     </div>
   )
 }
 
-/** Wąski pasek na dole: skille wybranej gruszki do włączania i wyłączania, a pod plusem reszta szopy. */
+/** Kto w tym ogrodzie czeka na zgodę. */
+function Waiting({ who, onShow }: { who: AgentCard[]; onShow: (id: SpeakerId) => void }) {
+  return who.map((other) => (
+    <button key={other.id} className="pb waiting" onClick={() => onShow(other.id)}>
+      {other.name} czeka na Twoją zgodę. Pokaż
+    </button>
+  ))
+}
+
+/** O ile przesunąć scenę, żeby wysunięta rozmowa nie zasłoniła tego, z kim rozmawiamy. */
+function useShift(side: number, id: SpeakerId): number {
+  const [wide, setWide] = useState(innerWidth)
+  useEffect(() => {
+    const onResize = () => setWide(innerWidth)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  if (!side) return 0
+  // Gruszki z taczkami sięgają około 600 pikseli od środka. Gdy tyle nie ma, pierwszeństwo ma strona rozmówcy.
+  const lack = Math.max(0, 600 - (wide - side) / 2)
+  const lean = id === 'klapsa' || id === 'faworytka' ? -lack : id === 'lukasowka' || id === 'konferencja' ? lack : 0
+  return grid(Math.min(Math.max(side / 2 + lean, 0), side - 24))
+}
+
+/** Narzędzia rozmówcy, schowane pod małymi przyciskami: skille z szopy i praca w Roblox Studio. */
+function Kit({ state, pear, studio }: { state: AppState; pear: Pear | undefined; studio: ReactNode }) {
+  const [open, setOpen] = useState<'no' | 'skills' | 'studio'>('no')
+  const count = pear ? state.skills[pear.id].length : state.library.length
+  const tab = (id: 'skills' | 'studio', text: string) => (
+    <button className="pb kind" aria-pressed={open === id} aria-expanded={open === id} onClick={() => setOpen(open === id ? 'no' : id)}>
+      {text}
+    </button>
+  )
+  return (
+    <section className="kit" aria-label="Narzędzia">
+      <div className="kinds">
+        {tab('skills', `${pear ? 'Skille' : 'Szopa'}: ${count}`)}
+        {studio && tab('studio', 'Roblox Studio')}
+      </div>
+      {open === 'skills' && <Shed state={state} pear={pear} />}
+      {open === 'studio' && studio}
+    </section>
+  )
+}
+
+/** Skille wybranej gruszki do włączania i wyłączania, a za nimi reszta szopy. */
 function Shed({ state, pear }: { state: AppState; pear: Pear | undefined }) {
-  const [open, setOpen] = useState(false)
   const owned = pear ? state.owned[pear.id] : []
   const active = pear ? state.skills[pear.id] : []
-  const mine = state.library.filter((skill) => owned.includes(skill.id))
-  const rest = state.library.filter((skill) => !owned.includes(skill.id))
   const users = (id: string) => AGENT_IDS.filter((agent) => state.skills[agent].includes(id)).map((agent) => AGENT_NAMES[agent]).join(', ') || 'nikt'
   const tip = (skill: AppState['library'][number]) => `${skill.about}. Używa: ${users(skill.id)}. Źródło: ${skill.source}`
-  const title = pear ? `Skille: ${pear.name}` : 'Szopa ze skillami'
+  if (!state.library.length) return <p className="hint">Szopa jest pusta. Skille znajdziesz w Galaktyce.</p>
   return (
-    <section className="pb shed" aria-label={title}>
-      <span className="shed-title" title={title}>
-        <Icon name="chest" />
-        {!pear && `Szopa: ${state.library.length}`}
-      </span>
-      <div className="crates">
-        {mine.map((skill) => {
+    <div className="crates">
+      {[...state.library]
+        .sort((a, b) => Number(owned.includes(b.id)) - Number(owned.includes(a.id)))
+        .map((skill) => {
+          if (!pear)
+            return (
+              <span key={skill.id} className="crate" title={tip(skill)}>
+                {skill.name}
+              </span>
+            )
           const on = active.includes(skill.id)
           return (
-            <button
-              key={skill.id}
-              className="crate"
-              role="switch"
-              aria-checked={on}
-              title={`${on ? 'Aktywny' : 'Nieaktywny'}. ${tip(skill)}`}
-              onClick={() => pear && void window.garden.setSkill(pear.id, skill.id, !on)}
-            >
+            <button key={skill.id} className="crate" role="switch" aria-checked={on} title={tip(skill)} onClick={() => void window.garden.setSkill(pear.id, skill.id, !on)}>
               <i className="switch" aria-hidden="true" />
               {skill.name}
             </button>
           )
         })}
-        {open &&
-          rest.map((skill) =>
-            pear ? (
-              <button key={skill.id} className="crate spare" title={`Weź z szopy. ${tip(skill)}`} onClick={() => void window.garden.setSkill(pear.id, skill.id, true)}>
-                + {skill.name}
-              </button>
-            ) : (
-              <span key={skill.id} className="crate spare" title={tip(skill)}>
-                {skill.name}
-              </span>
-            )
-          )}
-      </div>
-      <button className="shed-more" aria-expanded={open} aria-label={open ? 'Zwiń szopę' : 'Pokaż resztę szopy'} title={open ? 'Zwiń szopę' : 'Pokaż resztę szopy'} onClick={() => setOpen(!open)}>
-        <Icon name={open ? 'less' : 'plus'} />
-      </button>
-    </section>
+    </div>
   )
 }

@@ -58,7 +58,7 @@ export function PacksPanel() {
     }
   }
 
-  if (!packs) return <p>Sprawdzam...</p>
+  if (!packs) return <p>Sprawdzam…</p>
   const row = (id: string | null, name: string, note: string, icon: PackInfo['icon'], broken = false) => (
     <button className="nav-item" aria-pressed={packs.active === id} disabled={busy || broken} title={note} onClick={() => void run(() => window.garden.usePack(id))}>
       <span className="nav-icon">
@@ -78,7 +78,7 @@ export function PacksPanel() {
         {packs.list.map((pack) => (
           <li key={pack.id}>
             <div className="pack">
-              {row(pack.id, pack.name, [pack.author, pack.about].filter(Boolean).join(' · '), pack.icon, pack.broken)}
+              {row(pack.id, pack.name, [pack.author, pack.about].filter(Boolean).join(': '), pack.icon, pack.broken)}
               <button className="pb light pack-remove" disabled={busy} aria-label={`Przenieś do Kosza: ${pack.name}`} title="Przenieś do Kosza" onClick={() => void run(() => window.garden.removePack(pack.id))}>
                 <Icon name="trash" />
               </button>

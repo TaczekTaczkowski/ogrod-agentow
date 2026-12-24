@@ -1123,7 +1123,8 @@ function duck(ctx: Ctx, x: number, y: number, s: number): void {
   box(ctx, INK, x + 2.2 * s, y - 7 * s, 0.9 * s, 0.9 * s)
 }
 
-function hat(ctx: Ctx, x: number, y: number): void {
+/** Czapka Mikołaja. x: środek, y: górna krawędź futerka. */
+export function hat(ctx: Ctx, x: number, y: number): void {
   if (stamp(ctx, 'biuro/czapka.png', x, y + 3.5, { px: 8, py: 15, kx: 0.95 })) return
   for (const [color, grow] of [[INK, 0.5], ['#c94c3a', 0]] as const) for (let i = 0; i < 9; i += 0.5) box(ctx, color, x - 5.5 + i * 0.75 - grow, y - i - grow, 11 - i * 1.05 + grow * 2, 0.5 + grow * 2)
   box(ctx, INK, x - 7, y - 0.5, 14, 4)

@@ -47,6 +47,7 @@ const PROPS = {
 /** Większe przedmioty. Rozmiar w jednostkach sceny, po 2,5 piksela. */
 const THINGS = {
   'rekwizyty/sadzonka': [24, 24], 'rekwizyty/wyspa': [56, 70],
+  'wigilia/stol': [144, 52],
   'biuro/sciana': [48, 48], 'biuro/boazeria': [48, 16], 'biuro/podloga': [240, 40], 'biuro/dywan': [160, 24], 'biuro/rama': [40, 40],
   'biuro/okno': [64, 118], 'biuro/regal': [44, 120], 'biuro/skarbiec': [44, 120], 'biuro/portret': [24, 28], 'biuro/portret-oczy': [24, 28],
   'biuro/zegar': [24, 34], 'biuro/kruk': [10, 8], 'biuro/krzeslo': [32, 36], 'biuro/doniczka': [24, 14], 'biuro/biurko': [144, 32],

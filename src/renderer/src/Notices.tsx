@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { TREE_ID, type Notice } from '../../shared/types'
-import { Icon, Portrait } from './Icon'
+import { Portrait } from './Icon'
 
 const time = (at: number) => new Date(at).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })
 
@@ -17,48 +17,12 @@ function Card({ notice, onOpen }: { notice: Notice; onOpen: (notice: Notice) => 
   )
 }
 
-/** Dzwonek z listą ostatnich powiadomień. */
-export function Bell({ notices, seen, onSeen, onOpen }: { notices: Notice[]; seen: number; onSeen: () => void; onOpen: (notice: Notice) => void }) {
-  const [open, setOpen] = useState(false)
-  const fresh = notices.filter((notice) => notice.id > seen).length
-  return (
-    <div className="accounts">
-      <button
-        className="pb light icon-button"
-        aria-label={fresh ? `Powiadomienia, nowe: ${fresh}` : 'Powiadomienia'}
-        title="Powiadomienia"
-        aria-expanded={open}
-        onClick={() => {
-          setOpen(!open)
-          onSeen()
-        }}
-      >
-        <Icon name="bell" />
-        {fresh > 0 && <span className="badge">{Math.min(fresh, 9)}</span>}
-      </button>
-      {open && (
-        <section className="pb accounts-panel notice-list" aria-label="Powiadomienia" onKeyDown={(event) => event.key === 'Escape' && setOpen(false)}>
-          {notices.length ? (
-            [...notices].reverse().map((notice) => (
-              <Card
-                key={notice.id}
-                notice={notice}
-                onOpen={(chosen) => {
-                  setOpen(false)
-                  onOpen(chosen)
-                }}
-              />
-            ))
-          ) : (
-            <p className="hint">Tu zobaczysz, kto skończył pracę albo o coś pyta.</p>
-          )}
-        </section>
-      )}
-    </div>
-  )
+/** Lista ostatnich powiadomień, otwierana z menu. */
+export function NoticeList({ notices, onOpen }: { notices: Notice[]; onOpen: (notice: Notice) => void }) {
+  return notices.length ? [...notices].reverse().map((notice) => <Card key={notice.id} notice={notice} onOpen={onOpen} />) : <p className="hint">Tu zobaczysz, kto skończył pracę albo o coś pyta.</p>
 }
 
-/** Nowe powiadomienia na wierzchu ekranu. Pytania zostają dłużej, a otwarcie dzwonka chowa wszystkie. */
+/** Nowe powiadomienia na wierzchu ekranu. Pytania zostają dłużej, a otwarcie listy w menu chowa wszystkie. */
 export function Toasts({ notices, seen, hide, onOpen, onCount }: { notices: Notice[]; seen: number; onCount?: (count: number) => void; hide: (notice: Notice) => boolean; onOpen: (notice: Notice) => void }) {
   const [shown, setShown] = useState<Notice[]>([])
   const last = useRef(notices.at(-1)?.id ?? 0)

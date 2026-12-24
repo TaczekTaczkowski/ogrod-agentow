@@ -78,13 +78,15 @@ export const GOD_MODES = ['rozkaz', 'rownowaga', 'narada'] as const
 export type GodMode = (typeof GOD_MODES)[number]
 
 export const AGENT_NAMES: Record<SpeakerId, string> = {
-  klapsa: 'Klapsa',
-  lukasowka: 'Lukasówka',
-  faworytka: 'Faworytka',
-  konferencja: 'Konferencja',
-  pestka: 'Pestka',
+  klapsa: 'Marian',
+  lukasowka: 'Gruszlock',
+  faworytka: 'Gruszkasso',
+  konferencja: 'Gruszkiewicz',
+  pestka: 'Egon',
   jesion: 'Jesion'
 }
+/** Imiona sprzed zmiany. Są w zapisanych rozmowach. */
+export const OLD_NAMES: Record<AgentId, string> = { klapsa: 'Klapsa', lukasowka: 'Lukasówka', faworytka: 'Faworytka', konferencja: 'Konferencja', pestka: 'Pestka' }
 
 /** Modele, z których wybiera Jesion. Bez Fable: poza limitem planu może kosztować osobno i bez pytania. */
 export const MODELS = ['haiku', 'sonnet', 'opus'] as const
@@ -121,6 +123,8 @@ export interface Ask {
   options?: string[]
   /** O to zawsze pytamy, nawet przy automatycznym zezwalaniu. */
   manual?: boolean
+  /** Auto-zgoda to przepuszcza, ale Gruszko BÓG w trybie Rozkaz o tym nie decyduje. */
+  notForGod?: boolean
 }
 
 export interface AgentState {
@@ -155,6 +159,20 @@ export interface GardenInfo {
 
 /** Zwykłe projekty i gry na Roblox rosną na osobnych planetach. */
 export type World = 'zwykly' | 'roblox'
+
+/** Odpowiedzi na pytania przy zakładaniu projektu. Gruszko BÓG układa z nich plan. */
+export interface Brief {
+  /** Rodzaj gry albo strony, np. Obby. */
+  kind: string
+  what: string
+  who: string
+  /** Gra: co gracz robi przez pierwszą minutę. Zwykły projekt: co musi działać najpierw. */
+  first: string
+}
+
+/** Gotowe prace w Roblox Studio pod jednym przyciskiem. */
+export const STUDIO_JOBS = ['rozejrzyj', 'przetestuj', 'publikacja'] as const
+export type StudioJob = (typeof STUDIO_JOBS)[number]
 
 /** Powiadomienie. Obrazek zależy od tego, kto je wysyła: drzewo ogrodu albo Gruszko BÓG. */
 export interface Notice {
@@ -441,7 +459,12 @@ export interface GardenApi {
   getState(): Promise<AppState>
   onState(listener: (state: AppState) => void): () => void
   /** Zakłada projekt o tej nazwie w folderze z projektami. */
-  createGarden(name: string, world: World): Promise<Result<null>>
+  /** Z odpowiedziami Gruszko BÓG od razu układa plan, który czeka na zgodę. */
+  createGarden(name: string, world: World, brief: Brief | null): Promise<Result<null>>
+  /** Zleca gotową pracę w Studiu i mówi, kto ją robi. */
+  studioJob(job: StudioJob): Promise<Result<AgentId>>
+  /** Kopiuje plik gry do ogrodu. Null: użytkownik nie wybrał pliku. */
+  backupGame(other: boolean): Promise<Result<string | null>>
   /** Pozwala wskazać dowolny folder. */
   addGarden(world: World): Promise<Result<boolean>>
   selectGarden(path: string): Promise<void>

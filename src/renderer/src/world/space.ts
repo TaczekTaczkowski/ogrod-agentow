@@ -2,10 +2,8 @@ import type { World } from '../../../shared/types'
 import { MINI_H, miniAsh } from './ash'
 import { emote } from './jobs'
 import { gleam, own, sleek, stamp, within } from './prop'
-import { density, onSkin, remember, sizeOf } from './skin'
-import { blit, box, disc, gradient, fine, fit, INK, layer, pen, line, mix, noise, outlined, RES, SCALE, snap, tint, type Ctx, PX } from './pixel'
-
-const FPS = 24
+import { density, fluid, onSkin, remember, sizeOf } from './skin'
+import { blit, box, disc, gradient, fine, fit, INK, layer, pen, line, mix, noise, outlined, RES, SCALE, snap, tint, type Ctx, PX, due, glide, moved, zoomOf } from './pixel'
 
 /** Wspólna pętla rysowania dla ekranów w kosmosie. */
 export abstract class Scene {
@@ -32,6 +30,11 @@ export abstract class Scene {
     this.unlisten()
   }
 
+  /** Ile pikseli płótna ma piksel gry. Sceny, które liczą wprost w pikselach płótna, zostają przy gęstości paczki. */
+  protected zoom(): number {
+    return fluid()
+  }
+
   /** Własne niebo z paczki. */
   protected backdrop(): string {
     return 'kosmos/niebo.jpg'
@@ -43,7 +46,7 @@ export abstract class Scene {
   resize(width: number, height: number): void {
     this.w = width / SCALE
     this.h = height / SCALE
-    fit(this.ctx, width, height, density())
+    fit(this.ctx, width, height, density(), this.zoom())
     this.sky = null
     this.redraw()
   }
@@ -54,7 +57,7 @@ export abstract class Scene {
 
   private loop = (time: number): void => {
     this.frame = requestAnimationFrame(this.loop)
-    if (time - this.last < 1000 / FPS - 4) return
+    if (!due(time - this.last)) return
     this.last = time
     this.paint(time / 1000)
   }
@@ -410,11 +413,11 @@ export class PlanetScene extends Scene {
       const lean = spot.angle + Math.sin(t * (lively ? 3 : 1.2) + i) * (lively ? 0.06 : 0.025)
       // Wskazane drzewo podskakuje, zamiast rosnąć, żeby piksele były równe
       const out = radius - 1 + (i === this.hovered ? 2 + Math.abs(Math.sin(t * 5)) * 2 : 0)
-      const [fx, fy] = [Math.round((cx + Math.sin(spot.angle) * out) * RES), Math.round((cy - Math.cos(spot.angle) * out) * RES)]
+      const [fx, fy] = [glide(ctx, cx + Math.sin(spot.angle) * out) * RES, glide(ctx, cy - Math.cos(spot.angle) * out) * RES]
       const image = tree ? miniAsh(tree.theme) : sapling()
       ctx.save()
-      const dense = ctx.dense ?? 1
-      ctx.setTransform(dense, 0, 0, dense, fx * dense, fy * dense)
+      const zoom = zoomOf(ctx)
+      ctx.setTransform(zoom, 0, 0, zoom, fx * zoom, fy * zoom)
       ctx.rotate(lean)
       const size = sizeOf(image)
       const [wide, tall] = size ? [size.w * RES, size.h * RES] : [image.width, image.height]
@@ -465,9 +468,11 @@ export class PlanetScene extends Scene {
     if (Math.sin(a) > 0 !== front) return
     const [x, y] = [cx + Math.cos(a) * radius * 1.9, cy + Math.sin(a) * radius * 0.45 + radius * 0.3]
     if (stamp(this.ctx, 'kosmos/ksiezyc.png', x, y, { px: 8, py: 8 })) return
-    disc(this.ctx, '#a56c40', x + 0.5, y + 0.5, 7)
-    disc(this.ctx, '#fdf0d0', x - 0.5, y - 0.5, 6.5)
-    for (const [dx, dy, r] of [[-2, -1, 1.5], [2, 2, 1], [1.5, -3, 1]]) disc(this.ctx, '#e6c48a', x + dx, y + dy, r)
+    moved(this.ctx, x, y, () => {
+      disc(this.ctx, '#a56c40', 0.5, 0.5, 7)
+      disc(this.ctx, '#fdf0d0', -0.5, -0.5, 6.5)
+      for (const [dx, dy, r] of [[-2, -1, 1.5], [2, 2, 1], [1.5, -3, 1]]) disc(this.ctx, '#e6c48a', dx, dy, r)
+    })
   }
 }
 
@@ -549,13 +554,15 @@ export class GalaxyScene extends Scene {
     }
 
     repoSpots(w * SCALE, h * SCALE, this.stars).forEach((spot, i) => {
-      const [x, y, r] = [spot.x / SCALE, spot.y / SCALE + Math.sin(t * 0.9 + i * 1.7) * 1.2, snap(spot.r / SCALE, RES)]
+      const [x, y, r] = [snap(spot.x / SCALE, RES), snap(spot.y / SCALE, RES), snap(spot.r / SCALE, RES)]
       const key = `${i % 8}|${r}`
       let globe = this.globes.get(key)
       const map = own(`kosmos/planeta-${(i % 8) + 1}.png`)
       if (!globe) this.globes.set(key, (globe = map ? new Orb(r, map, ctx.dense ?? 1) : new Globe(r, REPO_PALETTES[i % 8], i * 1.9 + 0.7)))
       const on = i === this.chosen
       const ringed = i % 3 === 0
+      ctx.save()
+      ctx.translate(0, glide(ctx, Math.sin(t * 0.9 + i * 1.7) * 1.2))
       if (ringed) this.drawRing(x, y, r, true)
       if (map) gleam(ctx, on ? '255, 196, 90' : HAZE[i % 8], x, y, r * (on ? 1.75 : 1.35))
       else {
@@ -564,6 +571,7 @@ export class GalaxyScene extends Scene {
       }
       globe.draw(ctx, x, y, t * (6 + i))
       if (ringed) this.drawRing(x, y, r, false)
+      ctx.restore()
     })
   }
 

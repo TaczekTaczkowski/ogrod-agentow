@@ -1,6 +1,6 @@
 import { pearFile } from '../../../shared/packs'
 import type { AgentId } from '../../../shared/types'
-import { blit, box, disc, INK, layer, line, mix, outlined, snap, type Ctx, FINE } from './pixel'
+import { blit, box, disc, INK, layer, line, mix, outlined, snap, type Ctx, FINE, glide, moved } from './pixel'
 import { exact, nearest } from './palette'
 import { remember, skin as worn } from './skin'
 
@@ -226,23 +226,26 @@ function paint(ctx: Ctx, id: PearId, pose: Pose): void {
   // W siadzie stopy są przed brzuszkiem
   const front = dangle || bob >= 3
   if (!front) boots()
-  const b = snap(bob)
+  // Tułów buja się jako całość, a stopy zostają na ziemi
+  ctx.save()
+  ctx.translate(0, glide(ctx, bob))
   const images = worn()?.images
   const [near, far] = [images?.[pearFile(id, 'reka-prawa.png')], images?.[pearFile(id, 'reka-lewa.png')]]
   const swing = dangle ? 0 : (left - right) * 0.7
-  if (far) blit(ctx, far, -PAD, b - PAD + swing)
-  else arm(ctx, art, 12, 24 + b, 7.5, 28.5 + b + swing)
+  if (far) blit(ctx, far, -PAD, swing - PAD)
+  else arm(ctx, art, 12, 24, 7.5, 28.5 + swing)
   const eyeballs = images?.[pearFile(id, 'oczy.png')]
   const [gx, gy] = pose.gaze ?? [pose.look ?? 0, 0]
-  if (eyeballs) blit(ctx, eyeballs, -PAD + gx * (pose.flip ? -1 : 1), b - PAD + gy * 0.7)
+  if (eyeballs) blit(ctx, eyeballs, -PAD + gx * (pose.flip ? -1 : 1), gy * 0.7 - PAD)
   const mien = pose.mouth === 'open' ? 'cialo-krzyk.png' : pose.eyes === 'closed' || pose.eyes === 'happy' ? 'cialo-mrugniecie.png' : 'cialo.png'
-  blit(ctx, images?.[pearFile(id, mien)] ?? art.body, -PAD, b - PAD)
-  if (front) boots()
-  if (near) blit(ctx, near, -PAD, b - PAD)
-  else arm(ctx, art, 32, 25 + b, 37.5, 28 + b)
+  blit(ctx, images?.[pearFile(id, mien)] ?? art.body, -PAD, -PAD)
+  if (front) moved(ctx, 0, -bob, boots)
+  if (near) blit(ctx, near, -PAD, -PAD)
+  else arm(ctx, art, 32, 25, 37.5, 28)
 
   const own = worn()?.pears[id]
-  if (own?.face !== false) face(ctx, id, pose, own?.faceX ?? 0, b + (own?.faceY ?? 0))
+  if (own?.face !== false) face(ctx, id, pose, own?.faceX ?? 0, own?.faceY ?? 0)
+  ctx.restore()
 }
 
 function face(ctx: Ctx, id: PearId, { eyes = 'open', look = 0, mouth = 'smile' }: Pose, dx: number, dy: number): void {
@@ -294,9 +297,9 @@ export function drawPear(ctx: Ctx, id: PearId, x: number, y: number, pose: Pose 
   ctx.save()
   if (pose.flip) {
     // Odbicie wokół środka tułowia, żeby gruszka nie przeskakiwała w bok.
-    ctx.translate(snap(x) + MID * 2, snap(y))
+    ctx.translate(glide(ctx, x) + MID * 2, glide(ctx, y))
     ctx.scale(-1, 1)
-  } else ctx.translate(snap(x), snap(y))
+  } else ctx.translate(glide(ctx, x), glide(ctx, y))
   paint(ctx, id, pose)
   ctx.restore()
 }

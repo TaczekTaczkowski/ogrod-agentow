@@ -1,17 +1,15 @@
 import { drawCart } from './cart'
 import { emote } from './jobs'
 import { drawPear, type Pose } from './pear'
-import { density } from './skin'
-import { box, disc, FINE, GRID, INK, layer, line, noise, outlined, pen, softShadow, turned, type Ctx } from './pixel'
+import { density, fluid } from './skin'
+import { box, disc, due, FINE, GRID, INK, layer, line, moved, noise, outlined, pen, softShadow, turned, type Ctx } from './pixel'
 import { gleam, prop, sleek } from './prop'
 import { ctxAlpha } from './space'
 
 /** Płótno bożka w jednostkach gruszki, z zapasem na wygłupy, i jego powiększenie na ekranie. */
 export const IDOL = { w: 104, h: 92, zoom: FINE * GRID, foot: 3 }
 /** Klikalna część, tuż wokół postaci. */
-export const BODY = { w: 56, h: 58 }
-const FPS = 24
-/** Ile trwa pojawianie się, w sekundach. */
+export const BODY = { w: 56, h: 58 }/** Ile trwa pojawianie się, w sekundach. */
 const PORTAL = 1.4
 /** Najdalej tyle pikseli od rogu ekranu dochodzi na spacerze. */
 const STROLL = 520
@@ -139,7 +137,7 @@ export class Idol {
 
   private loop = (now: number): void => {
     this.frame = requestAnimationFrame(this.loop)
-    if (now - this.last < 1000 / FPS - 4) return
+    if (!due(now - this.last)) return
     const step = Math.min(0.1, (now - this.last) / 1000)
     this.last = now
     this.paint(this.still ? 20 : now / 1000, step)
@@ -184,16 +182,18 @@ export class Idol {
   private paint(t: number, step: number): void {
     const { ctx, mood } = this
     const dense = density()
-    if (ctx.dense !== dense) {
+    const zoom = fluid()
+    if (ctx.dense !== dense || ctx.zoom !== zoom) {
       ctx.dense = dense
-      ctx.canvas.width = IDOL.w * FINE * dense
-      ctx.canvas.height = IDOL.h * FINE * dense
+      ctx.zoom = zoom
+      ctx.canvas.width = IDOL.w * FINE * zoom
+      ctx.canvas.height = IDOL.h * FINE * zoom
       ctx.imageSmoothingEnabled = false
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
     if (this.gone) return
-    ctx.setTransform(FINE * dense, 0, 0, FINE * dense, 0, 0)
+    ctx.setTransform(FINE * zoom, 0, 0, FINE * zoom, 0, 0)
     const walking = !this.stage && !this.flying && this.walk(t, step)
     this.fool(t, walking)
     this.lift += ((mood.working ? 6 : 0) - this.lift) * Math.min(1, step * 4)
@@ -452,10 +452,10 @@ export class Idol {
     const wide = 1 + Math.max(0, halo) * 0.95
     // Przy saltach i w kosmosie kręci się wokół brzucha, a przy bujaniu wokół stóp
     turned(ctx, turn + (floating ? this.drift : 0), cx, ground - up - (kind === 'flip' || floating ? 20 : 0), (c) => {
-      if (halo > 0.4) drawHalo(c, cx, y, shine, wide, 'back')
+      if (halo > 0.4) moved(c, cx, y, () => drawHalo(c, 0, 0, shine, wide, 'back'))
       drawPear(c, 'bozek', cx - 22, ground - 39 - up, pose)
-      if (this.tune > 0.05) drawHeadphones(c, cx, ground - 39 - up + (pose.bob ?? 0) - (1 - this.tune) * 14)
-      drawHalo(c, cx + (halo > 0 ? Math.sin(t * 9) * 3 * halo : 0), y, shine, wide, halo > 0.4 ? 'front' : 'all')
+      if (this.tune > 0.05) moved(c, cx, ground - 39 - up + (pose.bob ?? 0) - (1 - this.tune) * 14, () => drawHeadphones(c, 0, 0))
+      moved(c, cx + (halo > 0 ? Math.sin(t * 9) * 3 * halo : 0), y, () => drawHalo(c, 0, 0, shine, wide, halo > 0.4 ? 'front' : 'all'))
     })
     front?.()
     if (mood.music && !this.still && !kind) drawNotes(ctx, cx, ground - 24 - up, t)

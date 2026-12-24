@@ -485,7 +485,7 @@ export class HeavenScene extends Scene {
     this.t = t
     this.look.x += (this.look.tx - this.look.x) * Math.min(1, step * 7)
     this.look.y += (this.look.ty - this.look.y) * Math.min(1, step * 7)
-    this.push *= 0.94
+    this.push *= 0.94 ** (step * 24)
     this.lean += (this.push - this.lean) * Math.min(1, step * 9)
     this.heavens(t)
     this.figure(t)

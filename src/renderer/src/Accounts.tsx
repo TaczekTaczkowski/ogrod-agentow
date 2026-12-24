@@ -33,14 +33,14 @@ export function AccountsList({ office }: { office: Office }) {
     <>
       {CARDS.map(({ id, name, about }) => {
         const account = id === 'google' ? google : state?.[id]
-        const unknown = id === 'google' && !office.checking ? 'Nie udało się sprawdzić' : 'Sprawdzam...'
+        const unknown = id === 'google' && !office.checking ? 'Nie udało się sprawdzić' : 'Sprawdzam…'
         return (
           <div key={id} className="account">
             <div>
               <h3>
                 <i className="dot" data-status={account?.connected ? 'working' : 'idle'} aria-hidden="true" /> {name}
               </h3>
-              <p>{!account ? unknown : account.connected ? [account.name, account.detail].filter(Boolean).join(' · ') : 'Nie połączono'}</p>
+              <p>{!account ? unknown : account.connected ? [account.name, account.detail].filter(Boolean).join(', ') : 'Nie połączono'}</p>
               <small>{about}</small>
             </div>
             {(account || id === 'google') && (
@@ -111,7 +111,7 @@ function RobloxLogin({ connected, onDone, onClose }: { connected: boolean; onDon
       <input className="pb" aria-label="Client ID" placeholder="Client ID" inputMode="numeric" maxLength={25} value={clientId} onChange={(event) => setClientId(event.target.value)} />
       <div className="naming-actions">
         <button className="pb dark" type="submit" disabled={!clientId.trim() || waiting}>
-          {waiting ? 'Czekam na przeglądarkę...' : 'Zaloguj'}
+          {waiting ? 'Czekam na przeglądarkę…' : 'Zaloguj'}
         </button>
         {connected && (
           <button className="pb light" type="button" onClick={() => void window.garden.robloxLogout().then(onDone).then(onClose)}>

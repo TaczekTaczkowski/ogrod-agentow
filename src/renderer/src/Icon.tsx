@@ -1,49 +1,39 @@
 import { useEffect, useRef } from 'react'
-import { EFFORT_NAMES, EFFORTS, modelName, type ActorId, type AgentState } from '../../shared/types'
+import { EFFORT_NAMES, modelName, type ActorId, type AgentState } from '../../shared/types'
 import { bust, BUST } from './world/bust'
 import { GRID } from './world/pixel'
 import { guiLink } from './world/dress'
 import { useSkin } from './world/skin'
 
-const COLORS: Record<string, string> = {
-  k: '#3a2117', d: '#7d4c2e', n: '#a56c40', l: '#cc9558',
-  o: '#c9761d', h: '#f0a52c', y: '#ffcb47', w: '#fffaea',
-  s: '#2f6b38', g: '#4a9640', v: '#a9d65c',
-  a: '#1f6a78', b: '#57aee0', c: '#cdeffa', r: '#c94c3a', e: '#ff8f70', x: 'currentColor'
-}
-
-/** Ikony z pikseli: litera to jeden piksel siatki. Każda ma obrys, cień, bazę i światło. */
+/** Proste ikony z jednej kreski, w kolorze tekstu. Siatka 24x24. */
 const ICONS = {
-  planet: ['.....kkkkk.....', '...kkccbbbkk...', '..kccvgbbbbbk..', '.kcvvggbbbggak.', '.kvvgggbbgggsk.', 'kbvgggbbbbggsak', 'kbbggbbbbbbgbak', 'kbbbgbbbbbbbbak', 'kbbbbbbvggbbaak', 'kbbbbbvgggsbaak', '.kbbbbgggssbak.', '.kabbbbgssbaak.', '..kabbbbsbaak..', '...kkaaaaakk...', '.....kkkkk.....'],
-  galaxy: ['.......k.......', '......kyk......', '......kyk......', '.....kywhk.....', '.....kywhk.....', '..kkkywwyhkkk..', '.kyyywwwyyyhhk.', 'kywwwwwwwyyyhhk', '.kkyyywwyyhhkk.', '...kkyyyyhkk...', '...kyyyhyhhk...', '..kyyyhkhyhhk..', '..kyhhk.khhhk..', '.kyhkk...kkhhk.', '.kkk.......kkk.'],
-  sprout: ['.kkkk....kkkk..', 'kvvvgk..kvvvgk.', 'kvggggkkvggggsk', 'kgggggskgggggsk', '.kggggskggggsk.', '..kksgskgsskk..', '....kksgskk....', '......ksk......', '......ksk......', '..kkkkkskkkkk..', '.kllnnnnnnnndk.', 'klnnnnnnnnnnddk', '.kkkkkkkkkkkkk.'],
-  chest: ['..kkkkkkkkkkkk..', '.klllllllllllnk.', 'klnnnnnnnnnnnndk', 'klnnnnnnnnnnnndk', 'kddddddddddddddk', 'kkkkkkkyykkkkkkk', 'klllllkywklllllk', 'klnnnnkhokndnndk', 'klnnnnnkknnnnndk', 'klnnnnnnnnnnnndk', 'kddddddddddddddk', '.kkkkkkkkkkkkkk.'],
-  send: ['xx.........', 'xxxx.......', 'xxxxxx.....', 'xxxxxxxx...', 'xxxxxxxxxx.', 'xxxxxxxxxxx', 'xxxxxxxxxx.', 'xxxxxxxx...', 'xxxxxx.....', 'xxxx.......', 'xx.........'],
-  stop: ['xxxxxxxx', 'xxxxxxxx', 'xxxxxxxx', 'xxxxxxxx', 'xxxxxxxx', 'xxxxxxxx', 'xxxxxxxx', 'xxxxxxxx'],
-  plus: ['...xx...', '...xx...', '...xx...', 'xxxxxxxx', 'xxxxxxxx', '...xx...', '...xx...', '...xx...'],
-  detach: ['....kkkkkkkk', '....kwwwwwwk', '....kwkkkkwk', '....kwwwkkwk', 'kkkkkwwkwkwk', 'kwwwkwkwwkwk', 'kwwwkkwwwwwk', 'kwwwkkkkkkkk', 'kwwwwwwwk...', 'kwwwwwwwk...', 'klllllllk...', 'kkkkkkkkk...'],
-  less: ['xxxxxxxx', 'xxxxxxxx'],
-  trash: ['....kkkk....', '.kkkkeekkkk.', 'keeeeeeeerrk', 'kkkkkkkkkkkk', '.keerrrrrrk.', '.kekrkrkrrk.', '.kekrkrkrrk.', '.kekrkrkrrk.', '.kekrkrkrrk.', '.keerrrrrrk.', '..kkkkkkkk..'],
-  brush: ['.........kkk.', '........kwllk', '.......kwllnk', '......kwllnk.', '.....kwllnk..', '....kkllnk...', '...kbakkk....', '..kbbaak.....', '.kcbbak......', 'kcbbak.......', 'kbakk........', 'kkk..........'],
-  person: ['....kkkkk....', '...kwwyyyk...', '..kwyyyyyhk..', '..kwyyyyyhk..', '..kyyyyyyhk..', '...kyyyhhk...', '..kkkkkkkkk..', '.kcbbbbbbbak.', 'kcbbbbbbbbbak', 'kcbbbbbbbbbak', 'kbbbbbbbbbaak', 'kkkkkkkkkkkkk'],
-  bell: ['......kk......', '.....kyyk.....', '....kwyyhk....', '...kwyyyyhk...', '..kwyyyyyyhk..', '..kwyyyyyyhk..', '..kwyyyyyyhk..', '..kwyyyyyyhk..', '.kwyyyyyyyyhk.', 'kwyyyyyyyyyyhk', 'khhhhhhhhhhook', 'kkkkkkkkkkkkkk', '.....kyok.....', '......kk......'],
-  back: ['.....kkk.....', '....krrrk....', '...kerrrrk...', '..kerrrrrrk..', '.kerrrrrrrrk.', 'kkkkkkkkkkkkk', '.kwwwwwwwwlk.', '.kwwkkkwwwlk.', '.kwwkdkwwwlk.', '.kwwkdkwwwlk.', '.kkkkkkkkkkk.'],
-  arrow: Array.from({ length: 32 }, (_, y) => {
-    const wide = Math.max(1, Math.round((y < 16 ? y + 1 : 32 - y) * 1.25))
-    const inside = wide > 5 ? 'k' + (y < 16 ? 'w' : 'y') + 'y'.repeat(wide - 5) + (y < 16 ? 'yh' : 'ho') + 'k' : 'k'.repeat(wide)
-    return '.'.repeat(20 - wide) + inside
-  })
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  close: 'M6 6l12 12M18 6L6 18',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
+  planet: 'M12 6a6 6 0 1 0 0 12a6 6 0 0 0 0-12M6.200 13.500C3.200 16.500 1.700 19 2.500 19.800c1.200 1.200 6.500-2 11.200-6.600S22.700 5.300 21.500 4.200c-.8-.8-3 .5-5.700 2.900',
+  galaxy: 'M12 3l2.200 6.800L21 12l-6.800 2.200L12 21l-2.200-6.800L3 12l6.800-2.200z',
+  sprout: 'M12 21v-9M12 12c0-4.500 3-7 8-7c0 5-3 7-8 7M12 16c0-3.500-2.500-5.500-7-5.500c0 4 2.500 5.500 7 5.500',
+  chest: 'M4 9h16v10H4zM9 9V6h6v3M4 13.500h16',
+  send: 'M12 19V5M6 11l6-6l6 6',
+  stop: 'M8 8h8v8H8z',
+  plus: 'M12 5v14M5 12h14',
+  less: 'M5 12h14',
+  detach: 'M14 4h6v6M20 4l-9 9M18 14v5H5V6h5',
+  trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+  brush: 'M9.500 14.500L19 4.500l1 1l-9 10.500M9.500 14.500a3 3 0 0 0-4.500 2.500c0 1.500-.5 2.500-1.500 3c3.500.8 7-.5 7.500-4z',
+  person: 'M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8M4.500 20c.8-3.800 3.700-5.500 7.500-5.500s6.700 1.700 7.500 5.500',
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l1.500 2h-15zM10 21h4',
+  back: 'M4 11l8-7l8 7M6 9.500V20h12V9.500',
+  arrow: 'M15 5l-7 7l7 7'
 }
 
 export function Icon({ name }: { name: keyof typeof ICONS }) {
   useSkin()
-  const rows = ICONS[name]
-  const wide = Math.max(...rows.map((row) => row.length))
   const own = guiLink(`ikony/${name}`)
-  if (own) return <img className="icon" src={own} width={wide * GRID} height={rows.length * GRID} alt="" draggable={false} />
+  if (own) return <img className="icon" src={own} alt="" draggable={false} />
   return (
-    <svg className="icon" width={wide * GRID} height={rows.length * GRID} viewBox={`0 0 ${wide} ${rows.length}`} shapeRendering="crispEdges" aria-hidden="true">
-      {rows.flatMap((row, y) => [...row].map((char, x) => COLORS[char] && <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={COLORS[char]} />))}
+    <svg className="icon" viewBox="0 0 24 24" fill={name === 'stop' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={ICONS[name]} />
     </svg>
   )
 }
@@ -73,19 +63,5 @@ export function Portrait({ id, theme, size }: { id: ActorId; theme: number; size
   return <canvas ref={ref} className="portrait" style={{ width: BUST[size] * GRID, height: BUST[size] * GRID }} aria-hidden="true" />
 }
 
-/** Model i effort. Wybiera je Jesion, użytkownik tylko je widzi. */
-export function BrainBadge({ agent, full = false }: { agent: AgentState; full?: boolean }) {
-  const { model, effort } = agent.brain
-  const name = modelName(agent.usedModel ?? model)
-  const level = EFFORTS.indexOf(effort) + 1
-  return (
-    <span className="brain" title={`Model: ${name}, effort: ${EFFORT_NAMES[effort]}`}>
-      {full ? `${name} · effort ${EFFORT_NAMES[effort]}` : modelName(model)}
-      <span className="meter" role="img" aria-label={`effort ${EFFORT_NAMES[effort]}`}>
-        {EFFORTS.map((_, i) => (
-          <i key={i} data-on={i < level} style={{ height: (3 + i) * GRID }} />
-        ))}
-      </span>
-    </span>
-  )
-}
+/** Model i effort jednym zdaniem, do podpowiedzi. Wybiera je Jesion, użytkownik tylko je widzi. */
+export const brainNote = (agent: AgentState): string => `Model: ${modelName(agent.usedModel ?? agent.brain.model)}, effort: ${EFFORT_NAMES[agent.brain.effort]}`

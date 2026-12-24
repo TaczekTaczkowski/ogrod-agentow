@@ -2,7 +2,7 @@ import { existsSync, rmSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { getSessionInfo, query } from '@anthropic-ai/claude-agent-sdk'
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, shell, type IpcMainInvokeEvent, type NativeImage } from 'electron'
-import { AGENT_IDS, CALENDAR_DAYS, GOD_ID, GOD_MODES, MEETING_WISHES, OFFICE_ID, TREE_ID, isRead, type ActorId, type AgentId, type Area, type Layout, type Notice, type OpenTarget, type Perch, type PublishPlan, type Result, type StudioStatus, type World } from '../shared/types'
+import { AGENT_IDS, CALENDAR_DAYS, GOD_ID, GOD_MODES, MEETING_WISHES, OFFICE_ID, STUDIO_JOBS, TREE_ID, isRead, type ActorId, type AgentId, type Area, type Brief, type Layout, type Notice, type OpenTarget, type Perch, type PublishPlan, type Result, type StudioStatus, type World } from '../shared/types'
 import type { PackSource } from '../shared/packs'
 import { connectAccount, openTerminal, readAccounts } from './accounts'
 import { Roblox } from './roblox'
@@ -242,6 +242,14 @@ const readWorld = (value: unknown): World => {
   return value
 }
 
+const readBrief = (value: unknown): Brief | null => {
+  if (value === null || value === undefined) return null
+  const { kind, what, who, first } = value as Record<keyof Brief, unknown>
+  const line = (part: unknown, most: number) => text(part).trim().slice(0, most)
+  const brief = { kind: line(kind, 60), what: line(what, 600), who: line(who, 300), first: line(first, 600) }
+  return brief.what ? brief : null
+}
+
 const readArea = (value: unknown): Area | null => {
   if (value === null) return null
   const { x, y, w, h } = value as Area
@@ -323,7 +331,7 @@ handle('git:open', async (path) => {
 handle('vercel:plan', (path) => attempt(() => vercel.plan(keeper.calm(text(path)))))
 handle('vercel:publish', (path, seen) =>
   attempt(async () => {
-    const link = await vercel.publish(keeper.calm(text(path)), seen as PublishPlan)
+    const link = await keeper.hold(text(path), (folder) => vercel.publish(folder, seen as PublishPlan))
     keeper.setSite(text(path), link)
     return link
   })
@@ -424,9 +432,27 @@ handle('galaxy:remove', (id) =>
     return null
   })
 )
-handle('garden:create', (name, world) =>
+handle('roblox:job', (value) =>
   attempt(() => {
-    keeper.createGarden(text(name), readWorld(world))
+    const job = STUDIO_JOBS.find((known) => known === value)
+    if (!job) throw new Error('Nieznana praca')
+    return keeper.studioJob(job)
+  })
+)
+handle('roblox:backup', (other) =>
+  attempt(async () => {
+    const garden = keeper.robloxGarden()
+    let file = other === true ? null : keeper.placeFile(garden)
+    if (!file) {
+      const result = await dialog.showOpenDialog(win!, { title: 'Wskaż zapisany plik gry z Roblox Studio', buttonLabel: 'Zrób kopię', filters: [{ name: 'Gra Roblox', extensions: ['rbxl', 'rbxlx'] }], properties: ['openFile'] })
+      file = result.canceled ? null : (result.filePaths[0] ?? null)
+    }
+    return file && keeper.backupGame(garden, file)
+  })
+)
+handle('garden:create', (name, world, brief) =>
+  attempt(() => {
+    keeper.createGarden(text(name), readWorld(world), readBrief(brief))
     return null
   })
 )
@@ -650,9 +676,8 @@ function createWindow(): void {
 if (!app.requestSingleInstanceLock()) app.exit()
 app.on('second-instance', () => openApp(null))
 app.setAppUserModelId(APP_ID)
-// Litery VT323 są z pikseli: bez rozmywania i bez połówek piksela.
+// Litery bez kolorowych brzegów, bo leżą też na przezroczystych oknach.
 app.commandLine.appendSwitch('disable-lcd-text')
-app.commandLine.appendSwitch('disable-font-subpixel-positioning')
 
 void app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
