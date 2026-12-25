@@ -4,6 +4,8 @@ import { bust, BUST } from './world/bust'
 import { GRID } from './world/pixel'
 import { guiLink } from './world/dress'
 import { useSkin } from './world/skin'
+import { t, tr } from '../../shared/i18n'
+
 
 /** Proste ikony z jednej kreski, w kolorze tekstu. Siatka 24x24. */
 const ICONS = {
@@ -66,4 +68,4 @@ export function Portrait({ id, theme, size }: { id: ActorId; theme: number; size
 }
 
 /** Model i effort jednym zdaniem, do podpowiedzi. Wybiera je Jesion, użytkownik tylko je widzi. */
-export const brainNote = (agent: AgentState): string => `Model: ${modelName(agent.usedModel ?? agent.brain.model)}, effort: ${EFFORT_NAMES[agent.brain.effort]}`
+export const brainNote = (agent: AgentState): string => t`Model: ${modelName(agent.usedModel ?? agent.brain.model)}, effort: ${tr(EFFORT_NAMES[agent.brain.effort])}`

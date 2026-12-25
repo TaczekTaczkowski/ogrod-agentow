@@ -338,11 +338,11 @@ export function planetSpots(width: number, height: number, count: number, world:
 /** Planety czekające na orbicie: poprzednia z lewej, następna z prawej. */
 export const neighborsOf = (world: World): World[] => [WORLDS.length - 1, 1].map((step) => WORLDS[(WORLDS.indexOf(world) + step) % WORLDS.length])
 
-/** Czekające planety stoją w dolnych rogach. W pikselach ekranu. */
+/** Czekające planety stoją w dolnych rogach, nad strzałkami „Wstecz” i „Dalej”. W pikselach ekranu. */
 export function neighborSpot(width: number, height: number, index: number): RepoSpot {
   const r = Math.max(9, Math.min(15, width / SCALE / 18)) * SCALE
   const x = Math.max(r + 48, 100)
-  return { x: index ? width - x : x, y: height - r - 40, r }
+  return { x: index ? width - x : x, y: height - r * 1.2 - 72, r }
 }
 
 /** Miejsce na orbicie. away: 0 z przodu, 1 i -1 w rogach, 1,5 za planetą na środku. small: 0 duża, 1 mała. */

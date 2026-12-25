@@ -4,6 +4,8 @@ import type { Result } from '../../shared/types'
 import { Icon } from './Icon'
 import { decode, useSkin } from './world/skin'
 import { template } from './world/template'
+import { t } from '../../shared/i18n'
+
 
 function PackIcon({ icon }: { icon: PackInfo['icon'] }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -52,13 +54,13 @@ export function PacksPanel() {
       else setError(result.error)
     } catch (problem) {
       console.error(problem)
-      setError('Coś poszło nie tak. Spróbuj ponownie.')
+      setError(t`Coś poszło nie tak. Spróbuj ponownie.`)
     } finally {
       setBusy(false)
     }
   }
 
-  if (!packs) return <p>Sprawdzam…</p>
+  if (!packs) return <p>{t`Sprawdzam…`}</p>
   const row = (id: string | null, name: string, note: string, icon: PackInfo['icon'], broken = false) => (
     <button className="nav-item" aria-pressed={packs.active === id} disabled={busy || broken} title={note} onClick={() => void run(() => window.garden.usePack(id))}>
       <span className="nav-icon">
@@ -72,15 +74,15 @@ export function PacksPanel() {
   )
   return (
     <>
-      <h3>Paczki grafik</h3>
+      <h3>{t`Paczki grafik`}</h3>
       <ul className="pack-list">
-        <li className="pack">{row(null, 'Domyślna', 'Wygląd z aplikacji', null)}</li>
+        <li className="pack">{row(null, t`Domyślna`, t`Wygląd z aplikacji`, null)}</li>
         {packs.list.map((pack) => (
           <li key={pack.id}>
             <div className="pack">
               {row(pack.id, pack.name, [pack.author, pack.about].filter(Boolean).join(': '), pack.icon, pack.broken)}
               {!pack.builtIn && (
-                <button className="pb light pack-remove" disabled={busy} aria-label={`Przenieś do Kosza: ${pack.name}`} title="Przenieś do Kosza" onClick={() => void run(() => window.garden.removePack(pack.id))}>
+                <button className="pb light pack-remove" disabled={busy} aria-label={t`Przenieś do Kosza: ${pack.name}`} title={t`Przenieś do Kosza`} onClick={() => void run(() => window.garden.removePack(pack.id))}>
                   <Icon name="trash" />
                 </button>
               )}
@@ -90,7 +92,7 @@ export function PacksPanel() {
                 {pack.problems.slice(0, 3).map((problem) => (
                   <li key={problem}>{problem}</li>
                 ))}
-                {pack.problems.length > 3 && <li>i jeszcze {pack.problems.length - 3}</li>}
+                {pack.problems.length > 3 && <li>{t`i jeszcze`} {pack.problems.length - 3}</li>}
               </ul>
             )}
           </li>
@@ -99,13 +101,13 @@ export function PacksPanel() {
       {error && <p role="alert">{error}</p>}
       <div className="pack-actions">
         <button className="pb dark" disabled={busy} onClick={() => void run(() => window.garden.importPack())}>
-          Wczytaj folder
+          {t`Wczytaj folder`}
         </button>
         <button className="pb light" disabled={busy} onClick={() => void run(async () => window.garden.exportPack(template()))}>
-          Nowa z domyślnych
+          {t`Nowa z domyślnych`}
         </button>
         <button className="pb light" onClick={() => void window.garden.openPacks()}>
-          Otwórz folder paczek
+          {t`Otwórz folder paczek`}
         </button>
       </div>
     </>

@@ -6,10 +6,12 @@ import { Icon, Portrait } from './Icon'
 import { NoticeList } from './Notices'
 import { PacksPanel } from './Packs'
 import { UsagePanel } from './Usage'
+import { currentLanguage, LANGUAGE_NAMES, LANGUAGES, t } from '../../shared/i18n'
+
 
 export type Screen = 'garden' | 'planet' | 'galaxy' | 'heaven'
 
-const TITLES: Record<Screen, string> = { garden: 'Ogród', planet: 'Układ projektów', galaxy: 'Galaktyka skilli', heaven: GOD_NAME }
+export const TITLES: Record<Screen, string> = { garden: t`Ogród`, planet: t`Układ projektów`, galaxy: t`Galaktyka skilli`, heaven: GOD_NAME }
 
 interface Props {
   state: AppState
@@ -61,7 +63,7 @@ export function Nav({ state, here, go, seen, onSeen, onNotice, onPlant }: Props)
         {label}
         {extra.note && <small>{extra.note}</small>}
       </span>
-      {ask && <span className="nav-ask" title="Ktoś czeka na zgodę">!</span>}
+      {ask && <span className="nav-ask" title={t`Ktoś czeka na zgodę`}>!</span>}
     </button>
   )
 
@@ -75,16 +77,16 @@ export function Nav({ state, here, go, seen, onSeen, onNotice, onPlant }: Props)
         setOpen('no')
       }}
     >
-      <button className="pb light icon-button" aria-label={state.autoAllow ? 'Menu. Auto-zgoda jest włączona' : 'Menu'} title={state.autoAllow ? 'Menu. Auto-zgoda jest włączona' : 'Menu'} data-auto={state.autoAllow || undefined} aria-expanded={open !== 'no'} onClick={() => setOpen(open === 'no' ? 'places' : 'no')}>
+      <button className="pb light icon-button" aria-label={state.autoAllow ? t`Menu. Auto-zgoda jest włączona` : 'Menu'} title={state.autoAllow ? t`Menu. Auto-zgoda jest włączona` : 'Menu'} data-auto={state.autoAllow || undefined} aria-expanded={open !== 'no'} onClick={() => setOpen(open === 'no' ? 'places' : 'no')}>
         <Icon name={open === 'no' ? 'menu' : 'close'} />
         {elsewhere || (here !== 'heaven' && asks.heaven) || state.bozek.asks.length > 0 ? <span className="badge">!</span> : fresh > 0 && <span className="badge calm">{Math.min(fresh, 9)}</span>}
       </button>
       {open === 'places' && (
-        <nav className="pb accounts-panel nav-panel" aria-label="Miejsca">
+        <nav className="pb accounts-panel nav-panel" aria-label={t`Miejsca`}>
           {(['garden', 'planet', 'galaxy', 'heaven'] as const).map((place) =>
             item(place, icons[place], TITLES[place], () => go(place), asks[place], { current: place === here, disabled: place === 'garden' && !state.active, note: place === 'garden' ? garden?.name : undefined })
           )}
-          {item('office', <Portrait id={OFFICE_ID} theme={0} size="small" />, 'Biuro Bożka', () => void window.garden.openOffice(), state.bozek.asks.length > 0)}
+          {item('office', <Portrait id={OFFICE_ID} theme={0} size="small" />, t`Biuro Bożka`, () => void window.garden.openOffice(), state.bozek.asks.length > 0)}
           <hr />
           <button
             className="nav-item"
@@ -96,26 +98,33 @@ export function Nav({ state, here, go, seen, onSeen, onNotice, onPlant }: Props)
             <span className="nav-icon">
               <Icon name="bell" />
             </span>
-            <span className="nav-label">Powiadomienia</span>
+            <span className="nav-label">{t`Powiadomienia`}</span>
             {fresh > 0 && <span className="nav-ask calm">{Math.min(fresh, 9)}</span>}
           </button>
-          <button className="nav-item" role="switch" aria-checked={state.autoAllow} title={state.autoAllow ? 'Postacie nie pytają o zgodę' : 'Każda zmiana czeka na Twoją zgodę'} onClick={() => (state.autoAllow ? void window.garden.setAutoAllow(false) : setOpen('auto'))}>
+          <button className="nav-item" role="switch" aria-checked={state.autoAllow} title={state.autoAllow ? t`Postacie nie pytają o zgodę` : t`Każda zmiana czeka na Twoją zgodę`} onClick={() => (state.autoAllow ? void window.garden.setAutoAllow(false) : setOpen('auto'))}>
             <span className="nav-icon">
               <i className="switch" aria-hidden="true" />
             </span>
-            <span className="nav-label">Auto-zgoda</span>
+            <span className="nav-label">{t`Auto-zgoda`}</span>
           </button>
-          {onPlant && item('plant', <Icon name="sprout" />, 'Zasadź agenta', onPlant)}
+          {onPlant && item('plant', <Icon name="sprout" />, t`Zasadź agenta`, onPlant)}
           <button className="nav-item" onClick={() => setOpen('settings')}>
             <span className="nav-icon">
               <Icon name="settings" />
             </span>
-            <span className="nav-label">Ustawienia</span>
+            <span className="nav-label">{t`Ustawienia`}</span>
           </button>
+          <div className="modes languages" role="radiogroup" aria-label="Język / Language">
+            {LANGUAGES.map((language) => (
+              <button key={language} className="pb kind" role="radio" aria-checked={language === currentLanguage()} lang={language} onClick={() => void window.garden.setLanguage(language)}>
+                {LANGUAGE_NAMES[language]}
+              </button>
+            ))}
+          </div>
         </nav>
       )}
       {open === 'notices' && (
-        <section className="pb accounts-panel notice-list" aria-label="Powiadomienia">
+        <section className="pb accounts-panel notice-list" aria-label={t`Powiadomienia`}>
           <NoticeList
             notices={state.notices}
             onOpen={(notice) => {
@@ -127,45 +136,45 @@ export function Nav({ state, here, go, seen, onSeen, onNotice, onPlant }: Props)
       )}
       {open === 'auto' && !state.autoAllow && <AutoAllowAsk onDone={() => setOpen('no')} />}
       {open === 'settings' && (
-        <nav className="pb accounts-panel nav-panel" aria-label="Ustawienia">
+        <nav className="pb accounts-panel nav-panel" aria-label={t`Ustawienia`}>
           <button className="nav-item" role="switch" aria-checked={state.helper} onClick={() => void window.garden.setHelper(!state.helper)}>
             <span className="nav-icon">
               <i className="switch" aria-hidden="true" />
             </span>
-            <span className="nav-label">Bożek na pulpicie</span>
+            <span className="nav-label">{t`Bożek na pulpicie`}</span>
           </button>
           <button className="nav-item" onClick={() => setOpen('usage')}>
             <span className="nav-icon">
               <Icon name="gauge" />
             </span>
-            <span className="nav-label">Zużycie planu</span>
+            <span className="nav-label">{t`Zużycie planu`}</span>
           </button>
           <button className="nav-item" onClick={() => setOpen('packs')}>
             <span className="nav-icon">
               <Icon name="brush" />
             </span>
-            <span className="nav-label">Paczki grafik</span>
+            <span className="nav-label">{t`Paczki grafik`}</span>
           </button>
           <button className="nav-item" onClick={() => setOpen('accounts')}>
             <span className="nav-icon">
               <Icon name="person" />
             </span>
-            <span className="nav-label">Konta</span>
+            <span className="nav-label">{t`Konta`}</span>
           </button>
         </nav>
       )}
       {open === 'usage' && (
-        <section className="pb accounts-panel" aria-label="Zużycie planu">
+        <section className="pb accounts-panel" aria-label={t`Zużycie planu`}>
           <UsagePanel usage={state.usage} />
         </section>
       )}
       {open === 'packs' && (
-        <section className="pb accounts-panel packs" aria-label="Paczki grafik">
+        <section className="pb accounts-panel packs" aria-label={t`Paczki grafik`}>
           <PacksPanel />
         </section>
       )}
       {open === 'accounts' && (
-        <section className="pb accounts-panel" aria-label="Konta">
+        <section className="pb accounts-panel" aria-label={t`Konta`}>
           <AccountsList office={state.office} />
         </section>
       )}

@@ -4,14 +4,15 @@ import { Conversation } from './Conversation'
 import { AGENTS, JESION, PESTKA } from './data'
 import { Icon, Portrait } from './Icon'
 import { BOZEK, GOD, ModePicker } from './Modes'
+import { t } from '../../shared/i18n'
 
 /** Odłącza rozmowę do osobnego okna, razem z zaczętym tekstem. */
 export function DetachButton({ who, draft, onDone }: { who: ActorId; draft: string; onDone: () => void }) {
   return (
     <button
       className="pb light icon-button detach"
-      aria-label="Otwórz rozmowę w osobnym oknie"
-      title="Otwórz rozmowę w osobnym oknie"
+      aria-label={t`Otwórz rozmowę w osobnym oknie`}
+      title={t`Otwórz rozmowę w osobnym oknie`}
       onClick={() => {
         void window.garden.openTalk(who, draft)
         onDone()
@@ -27,12 +28,12 @@ export function TalkAway({ who }: { who: ActorId }) {
   return (
     <div className="talk-away">
       <Portrait id={who} theme={0} size="big" />
-      <p>Rozmowa jest w osobnym oknie.</p>
+      <p>{t`Rozmowa jest w osobnym oknie.`}</p>
       <button className="pb dark" onClick={() => void window.garden.openTalk(who)}>
-        Pokaż okno
+        {t`Pokaż okno`}
       </button>
       <button className="pb light" onClick={() => void window.garden.closeTalk()}>
-        Przyłącz z powrotem
+        {t`Przyłącz z powrotem`}
       </button>
     </div>
   )
@@ -42,9 +43,9 @@ export function LoginNeeded({ problem }: { problem: AccountProblem | null }) {
   if (!problem) return null
   return (
     <div className="pb waiting login-needed" role="status">
-      <p>{problem === 'login' ? <>Uruchom <code>claude</code> w terminalu i się zaloguj.</> : 'To połączenie nie używa planu Claude. Zaloguj się na konto z planem.'}</p>
+      <p>{problem === 'login' ? <>{t`Uruchom`} <code>claude</code> {t`w terminalu i się zaloguj.`}</> : t`To połączenie nie używa planu Claude. Zaloguj się na konto z planem.`}</p>
       <button className="pb dark" onClick={() => void window.garden.connect('claude')}>
-        Otwórz logowanie
+        {t`Otwórz logowanie`}
       </button>
     </div>
   )
@@ -54,7 +55,7 @@ export function LoginNeeded({ problem }: { problem: AccountProblem | null }) {
 export function TalkWindow() {
   const [state, setState] = useState<AppState | null>(null)
   useEffect(() => {
-    document.title = 'Rozmowa'
+    document.title = t`Rozmowa`
     const off = window.garden.onState(setState)
     void window.garden.getState().then(setState)
     return off
@@ -76,19 +77,19 @@ function Room({ state, talk }: { state: AppState; talk: NonNullable<AppState['ta
   const pear = AGENT_IDS.includes(id as AgentId)
   useEffect(() => document.getElementById('msg')?.focus({ preventScroll: true }), [key])
   return (
-    <main className="chat talk" aria-label="Rozmowa">
+    <main className="chat talk" aria-label={t`Rozmowa`}>
       <div className="chat-tabs">
         {actors.map((other) => {
           const asks = agentOf(other.id as ActorId).asks.length > 0
           return (
-            <button key={other.id} className="pb" aria-pressed={other.id === id} aria-label={asks ? `${other.name} czeka na zgodę` : other.name} title={other.name} onClick={() => void window.garden.turnTalk(other.id as ActorId)}>
+            <button key={other.id} className="pb" aria-pressed={other.id === id} aria-label={asks ? t`${other.name} czeka na zgodę` : other.name} title={other.name} onClick={() => void window.garden.turnTalk(other.id as ActorId)}>
               <Portrait id={other.id as ActorId} theme={theme} size="small" />
               {asks && <span className="badge">!</span>}
             </button>
           )
         })}
-        <button className="pb light attach" title="Zamknij to okno i wróć do rozmowy w aplikacji" onClick={() => void window.garden.closeTalk()}>
-          Przyłącz
+        <button className="pb light attach" title={t`Zamknij to okno i wróć do rozmowy w aplikacji`} onClick={() => void window.garden.closeTalk()}>
+          {t`Przyłącz`}
         </button>
       </div>
       <Conversation
@@ -98,10 +99,10 @@ function Room({ state, talk }: { state: AppState; talk: NonNullable<AppState['ta
         theme={theme}
         draft={drafts[key] ?? ''}
         setDraft={(text) => setDrafts((all) => ({ ...all, [key]: text }))}
-        placeholder={id === OFFICE_ID ? 'Napisz do bożka' : id === GOD_ID ? 'Napisz do Boga' : pear ? 'Co mam zrobić?' : 'Co robimy?'}
+        placeholder={id === OFFICE_ID ? t`Napisz do bożka` : id === GOD_ID ? t`Napisz do Boga` : pear ? t`Co mam zrobić?` : t`Co robimy?`}
         above={<LoginNeeded problem={state.accountProblem} />}
       >
-        {id === GOD_ID ? <ModePicker mode={state.godMode} /> : !own && <p className="talk-garden">Ogród: {garden?.name}</p>}
+        {id === GOD_ID ? <ModePicker mode={state.godMode} /> : !own && <p className="talk-garden">{t`Ogród:`} {garden?.name}</p>}
       </Conversation>
     </main>
   )

@@ -7,6 +7,9 @@ import { BACKGROUND_SIZE, BACKGROUNDS, MAX_SCALE, PACK_FORMAT, PACK_IMAGES, PACK
 import { GUI_FILE, GUI_FONTS, GUI_ROLES, type GuiFont } from '../shared/gui'
 import { PALETTE } from '../shared/palette'
 import { Friendly } from './github'
+import { currentLanguage, m, t, tr } from '../shared/i18n.ts'
+import { guideInEnglish } from './guide-en.ts'
+
 
 const MAX_BYTES = 6 * 1024 * 1024
 const MAX_BACKGROUND = 12 * 1024 * 1024
@@ -16,24 +19,24 @@ const MAX_FONT = 3 * 1024 * 1024
 const MANIFEST = 'pack.json'
 const COLORS = 'paleta.json'
 
-const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'kolor musi wyglądać tak: #ff8f70').transform((color) => color.toLowerCase())
-const shift = z.number('oczekiwano liczby').int('oczekiwano liczby całkowitej').min(-20, 'najmniej -20').max(20, 'najwięcej 20')
-const flag = z.boolean('oczekiwano true albo false')
-const words = (max: number) => z.string('oczekiwano tekstu').trim().max(max, `najwyżej ${max} znaków`)
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, m`kolor musi wyglądać tak: #ff8f70`).transform((color) => color.toLowerCase())
+const shift = z.number(m`oczekiwano liczby`).int(m`oczekiwano liczby całkowitej`).min(-20, m`najmniej -20`).max(20, m`najwięcej 20`)
+const flag = z.boolean(m`oczekiwano true albo false`)
+const words = (max: number) => z.string(m`oczekiwano tekstu`).trim().max(max, { error: () => t`najwyżej ${max} znaków` })
 const Manifest = z.object({
-  format: z.literal(PACK_FORMAT, `ta wersja aplikacji zna tylko format ${PACK_FORMAT}`),
-  nazwa: words(40).min(1, 'wpisz nazwę'),
+  format: z.literal(PACK_FORMAT, { error: () => t`ta wersja aplikacji zna tylko format ${PACK_FORMAT}` }),
+  nazwa: words(40).min(1, m`wpisz nazwę`),
   autor: words(40).default(''),
   opis: words(140).default(''),
   gruszki: z.record(z.string(), z.object({ kolor: hex.optional(), twarz: flag.default(true), twarzX: shift.default(0), twarzY: shift.default(0) })).default({}),
   taczki: z.record(z.string(), z.object({ kolo: flag.default(true) })).default({})
 })
 const Colors = z.record(z.string(), hex)
-const size = z.number('oczekiwano liczby').min(0.5, 'najmniej 0.5').max(1.6, 'najwięcej 1.6').default(1)
+const size = z.number(m`oczekiwano liczby`).min(0.5, m`najmniej 0.5`).max(1.6, m`najwięcej 1.6`).default(1)
 const Windows = z.object({
   tekst: size,
   naglowki: size,
-  zaokraglenie: z.number('oczekiwano liczby').min(0, 'najmniej 0').max(20, 'najwięcej 20').default(0),
+  zaokraglenie: z.number(m`oczekiwano liczby`).min(0, m`najmniej 0`).max(20, m`najwięcej 20`).default(0),
   kolory: z.object({ tlo: Colors.default({}), tekst: Colors.default({}), linie: Colors.default({}) }).default({ tlo: {}, tekst: {}, linie: {} })
 })
 /** Początek pliku mówi, czy to naprawdę czcionka. */
@@ -49,8 +52,8 @@ function readFile(folder: string, path: string, max = MAX_BYTES): Buffer | null 
   const file = join(folder, path)
   const stat = lstatSync(file, { throwIfNoEntry: false })
   if (!stat) return null
-  if (!stat.isFile()) throw new Flaw(`${path}: to nie jest zwykły plik`)
-  if (stat.size > max) throw new Flaw(`${path}: plik jest za duży, najwięcej ${max / 1024} KB`)
+  if (!stat.isFile()) throw new Flaw(t`${path}: to nie jest zwykły plik`)
+  if (stat.size > max) throw new Flaw(t`${path}: plik jest za duży, najwięcej ${max / 1024} KB`)
   return readFileSync(file)
 }
 
@@ -60,12 +63,12 @@ function parse<T>(data: Buffer, path: string, schema: z.ZodType<T>): T {
     // Notatnik potrafi dopisać na początku niewidoczny znak.
     value = JSON.parse(data.toString('utf8').replace(/^\uFEFF/, ''))
   } catch {
-    throw new Flaw(`${path}: to nie jest poprawny JSON, sprawdź przecinki i cudzysłowy`)
+    throw new Flaw(t`${path}: to nie jest poprawny JSON, sprawdź przecinki i cudzysłowy`)
   }
   const result = schema.safeParse(value)
   if (result.success) return result.data
   const issue = result.error.issues[0]
-  throw new Flaw(`${path}: ${issue.path.length ? `${issue.path.join('.')}: ` : ''}${issue.message}`)
+  throw new Flaw(`${path}: ${issue.path.length ? `${issue.path.join('.')}: ` : ''}${tr(issue.message)}`)
 }
 
 /** Szerokość i wysokość z nagłówka JPG: szukamy znacznika początku ramki. */
@@ -86,10 +89,10 @@ function checkImage(data: Buffer, path: string, fits: (width: number, height: nu
   const jpeg = path.endsWith('.jpg')
   const png = data.length >= 33 && data.toString('latin1', 1, 4) === 'PNG' && data.toString('latin1', 12, 16) === 'IHDR'
   const size = jpeg ? jpegSize(data) : png ? [data.readUInt32BE(16), data.readUInt32BE(20)] : null
-  if (!size) throw new Flaw(`${path}: to nie jest plik ${jpeg ? 'JPG' : 'PNG'}`)
+  if (!size) throw new Flaw(t`${path}: to nie jest plik ${jpeg ? 'JPG' : 'PNG'}`)
   const wrong = fits(size[0], size[1])
   if (wrong) throw new Flaw(`${path}: ${wrong}`)
-  if (nativeImage.createFromBuffer(data).isEmpty()) throw new Flaw(`${path}: obrazek jest uszkodzony`)
+  if (nativeImage.createFromBuffer(data).isEmpty()) throw new Flaw(t`${path}: obrazek jest uszkodzony`)
 }
 
 interface Loaded {
@@ -154,7 +157,7 @@ export class Packs {
     const source = resolve(from)
     // Ktoś wskazał paczkę, która już tu leży.
     if (dirname(source).toLowerCase() === resolve(this.folder).toLowerCase()) return this.use(basename(source))
-    if (`${resolve(this.folder)}${sep}`.toLowerCase().startsWith(`${source}${sep}`.toLowerCase())) throw new Friendly('Wskaż folder jednej paczki, czyli ten z plikiem pack.json.')
+    if (`${resolve(this.folder)}${sep}`.toLowerCase().startsWith(`${source}${sep}`.toLowerCase())) throw new Friendly(t`Wskaż folder jednej paczki, czyli ten z plikiem pack.json.`)
     const { files, info } = this.read(source, '')
     if (info.broken) throw new Friendly(info.problems[0])
     const id = this.free(basename(source))
@@ -176,16 +179,16 @@ export class Packs {
     const files = new Map<string, Buffer>([
       [MANIFEST, json({
         format: PACK_FORMAT,
-        nazwa: 'Moja paczka',
+        nazwa: t`Moja paczka`,
         autor: '',
-        opis: 'Domyślne grafiki do przerobienia',
+        opis: t`Domyślne grafiki do przerobienia`,
         gruszki: Object.fromEntries(PACK_PEARS.map((id) => [id, { kolor: colors[id], twarz: true, twarzX: 0, twarzY: 0 }])),
         taczki: Object.fromEntries(PACK_PEARS.map((id) => [id, { kolo: true }]))
       })],
       [COLORS, json(Object.fromEntries(PALETTE.map((color) => [color, color])))],
       image(ICON, source.icon, iconFits),
       ...PACK_IMAGES.filter((spec) => !spec.extra || source.images[spec.path]).map((spec) => image(spec.path, source.images[spec.path], sizeFits(spec))),
-      ['CZYTAJ.txt', Buffer.from(GUIDE)]
+      ['CZYTAJ.txt', Buffer.from(guide())]
     ])
     const id = this.free('moja-paczka')
     this.write(id, files)
@@ -195,7 +198,7 @@ export class Packs {
   /** Paczka trafia do Kosza, więc da się ją odzyskać. */
   async remove(id: string): Promise<void> {
     const folder = this.place(this.known(id))
-    if (dirname(folder) !== this.folder) throw new Friendly('Ta paczka jest częścią aplikacji.')
+    if (dirname(folder) !== this.folder) throw new Friendly(t`Ta paczka jest częścią aplikacji.`)
     this.current()
     await shell.trashItem(folder)
     if (this.active === id) this.wear(null, null, '')
@@ -227,7 +230,7 @@ export class Packs {
   }
 
   private known(id: string): string {
-    if (!this.ids().includes(id)) throw new Friendly('Nie ma już takiej paczki.')
+    if (!this.ids().includes(id)) throw new Friendly(t`Nie ma już takiej paczki.`)
     return id
   }
 
@@ -253,6 +256,7 @@ export class Packs {
     const hash = createHash('sha1')
     for (const [path, data] of files) hash.update(`${path}:${data.length}:`).update(data)
     info.builtIn = dirname(this.place(id)) !== this.folder
+    if (info.builtIn) info.about = tr(info.about)
     return { info, pack, stamp: `${id}:${hash.digest('hex')}` }
   }
 
@@ -265,13 +269,13 @@ export class Packs {
         return action()
       } catch (error) {
         if (!(error instanceof Flaw)) console.error('Paczka grafik:', error)
-        problems.push(error instanceof Flaw ? error.message : 'Nie udało się odczytać pliku paczki.')
+        problems.push(error instanceof Flaw ? error.message : t`Nie udało się odczytać pliku paczki.`)
         return null
       }
     }
     const manifest = attempt(() => {
       const data = readFile(folder, MANIFEST)
-      if (!data) throw new Flaw('W tym folderze nie ma pliku pack.json.')
+      if (!data) throw new Flaw(t`W tym folderze nie ma pliku pack.json.`)
       const value = parse(data, MANIFEST, Manifest)
       files.set(MANIFEST, data)
       return value
@@ -281,17 +285,17 @@ export class Packs {
     const pack: Pack = { palette: {}, pears: {}, noWheel: [], images: {}, background: null, gui: null, fonts: {} }
     for (const [name, skin] of Object.entries(manifest.gruszki)) {
       if (isPear(name)) pack.pears[name] = { ...(skin.kolor && { color: skin.kolor }), face: skin.twarz, faceX: skin.twarzX, faceY: skin.twarzY }
-      else problems.push(`${MANIFEST}: nie ma gruszki „${name}”`)
+      else problems.push(t`${MANIFEST}: nie ma gruszki „${name}”`)
     }
     for (const [name, cart] of Object.entries(manifest.taczki)) {
-      if (!isPear(name)) problems.push(`${MANIFEST}: nie ma taczki „${name}”`)
+      if (!isPear(name)) problems.push(t`${MANIFEST}: nie ma taczki „${name}”`)
       else if (!cart.kolo) pack.noWheel.push(name)
     }
     attempt(() => {
       const data = readFile(folder, COLORS)
       if (!data) return
       for (const [from, to] of Object.entries(parse(data, COLORS, Colors))) {
-        if (!PALETTE.includes(from.toLowerCase())) problems.push(`${COLORS}: koloru ${from} nie ma w palecie aplikacji`)
+        if (!PALETTE.includes(from.toLowerCase())) problems.push(t`${COLORS}: koloru ${from} nie ma w palecie aplikacji`)
         else if (from.toLowerCase() !== to) pack.palette[from.toLowerCase()] = to
       }
       files.set(COLORS, data)
@@ -302,7 +306,7 @@ export class Packs {
       const { tekst, naglowki, zaokraglenie, kolory } = parse(data, GUI_FILE, Windows)
       for (const role of GUI_ROLES) {
         kolory[role] = Object.fromEntries(Object.entries(kolory[role]).map(([from, to]) => [from.toLowerCase(), to]))
-        for (const from of Object.keys(kolory[role])) if (!PALETTE.includes(from)) problems.push(`${GUI_FILE}: ${role}: koloru ${from} nie ma w palecie aplikacji`)
+        for (const from of Object.keys(kolory[role])) if (!PALETTE.includes(from)) problems.push(t`${GUI_FILE}: ${role}: koloru ${from} nie ma w palecie aplikacji`)
       }
       pack.gui = { textSize: tekst, titleSize: naglowki, radius: zaokraglenie, colors: kolory }
       files.set(GUI_FILE, data)
@@ -312,7 +316,7 @@ export class Packs {
         attempt(() => {
           const data = pack.fonts[role] ? null : readFile(folder, path, MAX_FONT)
           if (!data) return
-          if (!FONT_STARTS.includes(data.toString('hex', 0, 4))) throw new Flaw(`${path}: to nie jest czcionka WOFF2, TTF ani OTF`)
+          if (!FONT_STARTS.includes(data.toString('hex', 0, 4))) throw new Flaw(t`${path}: to nie jest czcionka WOFF2, TTF ani OTF`)
           files.set(path, data)
           pack.fonts[role] = new Uint8Array(data)
         })
@@ -355,12 +359,12 @@ export class Packs {
 }
 
 const sizeFits = ({ width, height }: { width: number; height: number }) => (w: number, h: number) =>
-  w % width === 0 && w / width <= MAX_SCALE && h * width === w * height && w > 0 ? null : `ma rozmiar ${w}x${h}, a powinien mieć ${width}x${height} albo wielokrotność, najwięcej ${MAX_SCALE} razy`
-const iconFits = (w: number, h: number) => (w > 0 && h > 0 && w <= ICON_MAX && h <= ICON_MAX ? null : `ikonka może mieć najwięcej ${ICON_MAX}x${ICON_MAX}`)
+  w % width === 0 && w / width <= MAX_SCALE && h * width === w * height && w > 0 ? null : t`ma rozmiar ${w}x${h}, a powinien mieć ${width}x${height} albo wielokrotność, najwięcej ${MAX_SCALE} razy`
+const iconFits = (w: number, h: number) => (w > 0 && h > 0 && w <= ICON_MAX && h <= ICON_MAX ? null : t`ikonka może mieć najwięcej ${ICON_MAX}x${ICON_MAX}`)
 
 const backgroundFits = (w: number, h: number) => {
   const { min, max } = BACKGROUND_SIZE
-  return w >= min[0] && h >= min[1] && w <= max[0] && h <= max[1] ? null : `tło może mieć od ${min.join('x')} do ${max.join('x')}`
+  return w >= min[0] && h >= min[1] && w <= max[0] && h <= max[1] ? null : t`tło może mieć od ${min.join('x')} do ${max.join('x')}`
 }
 
 /** Spis dodatków z jednego folderu, prosto z listy obrazków. */
@@ -369,7 +373,7 @@ const shelf = (folder: string): string =>
     .map(({ path, width, height }) => `${path.padEnd(32)} ${width}x${height}`)
     .join('\n')
 
-const GUIDE = `JAK ZROBIĆ WŁASNĄ PACZKĘ
+const guide = () => currentLanguage() === 'en' ? guideInEnglish(shelf) : `JAK ZROBIĆ WŁASNĄ PACZKĘ
 ========================
 
 1. Zmień obrazki PNG w dowolnym programie, na przykład Aseprite.
@@ -412,6 +416,7 @@ wiewiorka/siad-1.png, siad-2.png, bieg-1.png, bieg-2.png    60x52, patrzy w praw
 REKWIZYTY (narzędzia gruszek, wygłupy i znaki nad głowami)
 Aureola i obręcz mają dwie połówki: tył jest za postacią, a przód przed nią.
 Obrazki „pełne” i „malowane” odsłaniają się po kawałku na zwykłych, więc rysuj je w tym samym miejscu.
+przysmak-1 do 3 zjadają gruszki po udanym zadaniu. kropla i kaluza to napój Jesiona, a kolor kropli barwi też rozpryski.
 ${shelf('rekwizyty')}
 
 BIURO BOŻKA

@@ -5,6 +5,7 @@ import { Icon } from './Icon'
 import { BOZEK, GOD, ModePicker } from './Modes'
 import { Grips } from './Resize'
 import { DetachButton } from './Talk'
+import { t } from '../../shared/i18n'
 
 export type Talk = typeof OFFICE_ID | typeof GOD_ID
 export type Drafts = Record<Talk, string>
@@ -35,7 +36,7 @@ export function PalChat({ state, talk, setTalk, drafts, setDrafts, onClose, desk
       data-cloud={desktop?.cloud}
       className={`pb pal-panel ${desktop ? '' : 'pal-inside'}`}
       data-solid
-      aria-label={`Rozmowa: ${talk === GOD_ID ? GOD_NAME : OFFICE_NAME}`}
+      aria-label={t`Rozmowa: ${talk === GOD_ID ? GOD_NAME : OFFICE_NAME}`}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
         event.stopPropagation()
@@ -60,11 +61,11 @@ export function PalChat({ state, talk, setTalk, drafts, setDrafts, onClose, desk
           }}
         />
         {desktop && (
-          <button className="pb light icon-button" aria-label="Otwórz ogród" title="Otwórz ogród" onClick={() => void window.garden.openApp(null)}>
+          <button className="pb light icon-button" aria-label={t`Otwórz ogród`} title={t`Otwórz ogród`} onClick={() => void window.garden.openApp(null)}>
             <Icon name="back" />
           </button>
         )}
-        <button className="pb light icon-button" aria-label="Zamknij rozmowę" title="Zamknij rozmowę" onClick={onClose}>
+        <button className="pb light icon-button" aria-label={t`Zamknij rozmowę`} title={t`Zamknij rozmowę`} onClick={onClose}>
           <Icon name="close" />
         </button>
       </div>
@@ -83,10 +84,10 @@ export function PalChat({ state, talk, setTalk, drafts, setDrafts, onClose, desk
         theme={0}
         draft={drafts[talk]}
         setDraft={(text) => setDrafts((all) => ({ ...all, [talk]: text }))}
-        placeholder={talk === GOD_ID ? 'Napisz do Boga' : 'Napisz do bożka'}
+        placeholder={talk === GOD_ID ? t`Napisz do Boga` : t`Napisz do bożka`}
         above={waiting.map((garden) => (
           <button key={garden.path} className="pb waiting" onClick={() => void window.garden.openApp({ garden: garden.path })}>
-            {garden.name}: ktoś czeka na zgodę. Pokaż
+            {garden.name}{t`: ktoś czeka na zgodę. Pokaż`}
           </button>
         ))}
       >
@@ -94,11 +95,11 @@ export function PalChat({ state, talk, setTalk, drafts, setDrafts, onClose, desk
           <ModePicker mode={state.godMode} brief />
         ) : (
           <>
-            <button className="pb light to-office" title="Zrobię zdjęcie ekranu, a Ty powiesz, co z nim zrobić" onClick={() => void window.garden.openLook()}>
-              Spójrz na ekran{state.lookKey && ` (${state.lookKey})`}
+            <button className="pb light to-office" title={t`Zrobię zdjęcie ekranu, a Ty powiesz, co z nim zrobić`} onClick={() => void window.garden.openLook()}>
+              {t`Spójrz na ekran`}{state.lookKey && ` (${state.lookKey})`}
             </button>
             <button className="pb light to-office" onClick={() => void window.garden.openOffice()}>
-              Do biura: poczta, pliki, kalendarz
+              {t`Do biura: poczta, pliki, kalendarz`}
             </button>
           </>
         )}

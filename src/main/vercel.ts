@@ -4,6 +4,7 @@ import { basename, join, relative } from 'node:path'
 import type { Account, PublishPlan } from '../shared/types.ts'
 import { Friendly } from './github.ts'
 import { SECRET_FILE, SECRET_TEXT } from './git.ts'
+import { t } from '../shared/i18n.ts'
 
 /** Publikowanie stron oficjalnym programem Vercela. Logowanie pilnuje on sam, aplikacja nie widzi tokenu. */
 
@@ -72,17 +73,17 @@ export class Vercel {
   /** Sprawdza, co i dokąd poleci. Niczego jeszcze nie wysyła ani nie zmienia. */
   async plan(path: string): Promise<PublishPlan> {
     const { connected, name: user, detail } = await this.account()
-    if (!connected) throw new Friendly('Najpierw połącz Vercela w panelu Konta.')
+    if (!connected) throw new Friendly(t`Najpierw połącz Vercela w panelu Konta.`)
     const { files, secrets, leaked } = survey(path)
-    if (!files) throw new Friendly('Ten ogród jest pusty. Najpierw niech gruszki zbudują stronę.')
-    if (leaked) throw new Friendly(`W pliku ${leaked} jest coś, co wygląda na klucz albo token, więc niczego nie publikuję. Usuń go z pliku.`)
+    if (!files) throw new Friendly(t`Ten ogród jest pusty. Najpierw niech gruszki zbudują stronę.`)
+    if (leaked) throw new Friendly(t`W pliku ${leaked} jest coś, co wygląda na klucz albo token, więc niczego nie publikuję. Usuń go z pliku.`)
     const linked = this.linked(path)
     const project = linked ?? projectName(path)
     let exists = !!linked
     if (!linked) {
       const { code, out, err } = await this.run(this.tools, ['project', 'inspect', project, '--json', '--non-interactive'])
       if (code === 0) exists = true
-      else if (!/not_found|not found|no project|was not found/i.test(out + err)) throw new Friendly(`Vercel: ${lastLine(err || out)}`)
+      else if (!/not_found|not found|no project|was not found/i.test(out + err)) throw new Friendly(t`Vercel: ${lastLine(err || out)}`)
     }
     return { project, exists, linked: !!linked, account: [user, detail].filter(Boolean).join(' · '), files, secrets }
   }
@@ -90,15 +91,15 @@ export class Vercel {
   /** Publikuje dokładnie to, co użytkownik widział w oknie zgody. Zwraca adres strony. */
   async publish(path: string, seen: PublishPlan): Promise<string> {
     const now = await this.plan(path)
-    if (JSON.stringify({ ...now, files: 0 }) !== JSON.stringify({ ...seen, files: 0 })) throw new Friendly('Od pytania coś się zmieniło. Kliknij „Opublikuj” jeszcze raz.')
+    if (JSON.stringify({ ...now, files: 0 }) !== JSON.stringify({ ...seen, files: 0 })) throw new Friendly(t`Od pytania coś się zmieniło. Kliknij „Opublikuj” jeszcze raz.`)
     this.hide(path, now.secrets)
     const target = now.linked ? [] : ['--project', now.project, ...(now.exists ? [] : ['--create-if-missing'])]
     const { code, out, err } = await this.run(path, ['deploy', '--prod', '--yes', '--non-interactive', '--json', ...target], 15 * 60_000)
     const answer = readJson(out) as Record<string, unknown> | null
-    if (code !== 0) throw new Friendly(`Vercel nie opublikował strony: ${typeof answer?.['message'] === 'string' ? answer['message'].slice(0, 300) : lastLine(err || out)}`)
+    if (code !== 0) throw new Friendly(t`Vercel nie opublikował strony: ${typeof answer?.['message'] === 'string' ? answer['message'].slice(0, 300) : lastLine(err || out)}`)
     const deployment = (answer?.['deployment'] ?? answer) as Record<string, unknown> | null
     const link = [deployment?.['productionUrl'], deployment?.['url'], /https:\/\/[\w.-]+/.exec(out)?.[0]].find(isSite)
-    if (!link) throw new Friendly('Vercel skończył, ale nie podał adresu. Zajrzyj na vercel.com.')
+    if (!link) throw new Friendly(t`Vercel skończył, ale nie podał adresu. Zajrzyj na vercel.com.`)
     return link
   }
 
@@ -153,7 +154,7 @@ function survey(root: string): { files: number; secrets: string[]; leaked: strin
       if (entry.isDirectory()) walk(full)
       else if (SECRET_FILE.test(name)) result.secrets.push(name)
       else if (entry.name !== '.vercelignore') {
-        if (++result.files > MAX_FILES) throw new Friendly('Ten folder ma za dużo plików, żeby je sprawdzić przed publikacją.')
+        if (++result.files > MAX_FILES) throw new Friendly(t`Ten folder ma za dużo plików, żeby je sprawdzić przed publikacją.`)
         if (!result.leaked && entry.isFile() && !MEDIA.test(name) && leaks(full)) result.leaked = name
       }
     }

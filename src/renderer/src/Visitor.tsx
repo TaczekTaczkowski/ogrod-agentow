@@ -4,6 +4,7 @@ import type { Screen } from './Nav'
 import { BODY, Idol, IDOL } from './world/idol'
 import { smoothly } from './world/pixel'
 import { MIN_HEIGHT } from './world/world'
+import { t } from '../../shared/i18n'
 
 interface Spot {
   /** Miejsce stóp, w pikselach ekranu. */
@@ -92,9 +93,9 @@ export function Visitor({ state, screen, feast, follow, open, onClick }: { state
       className="pal-body visitor"
       data-screen={screen}
       hidden={!here}
-      aria-label={open ? 'Zamknij rozmowę z bożkiem' : 'Porozmawiaj z bożkiem'}
+      aria-label={open ? t`Zamknij rozmowę z bożkiem` : t`Porozmawiaj z bożkiem`}
       aria-expanded={open}
-      title="Kliknij, żeby porozmawiać. Prawy przycisk: menu"
+      title={t`Kliknij, żeby porozmawiać. Prawy przycisk: menu`}
       style={{ width: BODY.w * zoom, height: BODY.h * zoom }}
       onPointerEnter={() => setHover(true)}
       onPointerLeave={() => setHover(false)}

@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import type { McpHttpServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import type { Ask, BlockbenchStatus } from '../shared/types.ts'
 import { spell } from './studio.ts'
+import { m, t, tr } from '../shared/i18n.ts'
+
 
 /** Blockbench łączy się przez wtyczkę MCP, którą użytkownik dodaje sam. Tu ustalamy, co wolno przez nią robić bez pytania. */
 
@@ -16,9 +18,11 @@ const LOOKS = new Set([
   'get_capabilities', 'get_project_info', 'list_outline', 'get_selection', 'find_elements_by_criteria', 'filter_by_material', 'inspect_block_bounds',
   'capture_screenshot', 'capture_app_screenshot', 'list_views', 'get_undo_stack', 'list_modes', 'list_export_formats', 'get_mesh_info', 'get_cube_uv',
   'list_textures', 'get_texture', 'list_materials', 'get_material_info', 'list_material_instances', 'get_face_material_instances', 'get_display_transform',
-  'list_armatures', 'get_armature', 'list_armature_bones', 'get_armature_bone', 'get_vertex_weights', 'list_molang_variables'
+  'list_armatures', 'get_armature', 'list_armature_bones', 'get_armature_bone', 'get_vertex_weights', 'list_molang_variables',
+  'list_particle_presets', 'list_particle_effects', 'geckolib_get_format_info', 'geckolib_list_easings', 'geckolib_get_keyframe_easing', 'geckolib_validate_model',
+  'hytale_get_format_info', 'hytale_validate_model', 'hytale_get_cube_properties', 'hytale_list_attachments', 'hytale_list_attachment_pieces', 'hytale_get_cube_stretch'
 ])
-/** Zwykła praca nad modelem, którą cofa Ctrl+Z. Tylko to przepuszcza Auto-zgoda. */
+/** Zwykła praca nad modelem i jego zapis. Tylko to przepuszcza Auto-zgoda, a pliki tylko w folderze projektu. */
 const WORKS = new Set([
   'create_project', 'place_cube', 'modify_cube', 'knife_cut_cube', 'slice_cubes_to_block_grid', 'add_group', 'duplicate_element', 'rename_element', 'remove_element', 'select_all_of_type',
   'place_mesh', 'extrude_mesh', 'subdivide_mesh', 'create_sphere', 'create_cylinder', 'create_polyhedron', 'select_mesh_elements', 'move_mesh_vertices', 'delete_mesh_elements',
@@ -28,10 +32,26 @@ const WORKS = new Set([
   'create_animation', 'manage_keyframes', 'animation_graph_editor', 'bone_rigging', 'animation_timeline', 'batch_keyframe_operations', 'animation_copy_paste',
   'add_armature', 'update_armature', 'remove_armature', 'add_armature_bone', 'update_armature_bone', 'update_armature_bones_batch', 'remove_armature_bone', 'select_armature_bones',
   'set_vertex_weight', 'set_vertex_weights_batch', 'clear_vertex_weights', 'set_ik_controller', 'set_display_transform', 'enter_display_mode', 'add_locator',
-  'set_camera_angle', 'set_mode', 'undo', 'redo', 'save_checkpoint'
+  'set_camera_angle', 'set_mode', 'undo', 'redo', 'save_checkpoint',
+  'create_offscreen_view', 'resize_offscreen_view', 'delete_offscreen_view', 'export_model', 'from_geo_json',
+  'set_face_material_instance', 'bulk_set_material_instances', 'clear_material_instances', 'create_particle_effect', 'update_particle_effect', 'manage_particle_keyframes',
+  'geckolib_export_model', 'geckolib_export_animations', 'geckolib_export_display', 'geckolib_set_project_settings', 'geckolib_set_keyframe_easing', 'geckolib_reverse_keyframe_easing',
+  'hytale_set_cube_properties', 'hytale_create_quad', 'hytale_set_attachment_piece', 'hytale_create_visibility_keyframe', 'hytale_set_animation_loop', 'hytale_set_cube_stretch'
 ])
-/** Plik na dysku albo adres w internecie: o to zawsze pyta użytkownika. */
+/** Plik na dysku albo adres w internecie. Bez pytania przechodzi tylko zwykły plik z folderu projektu. */
 const REACHES_OUT = /[a-z]:[\\/]|\\\\|"\s*\/|[a-z][a-z0-9+.-]*:\/\/|"(path|destination)":/i
+const isPath = (value: string) => /^[a-z]:[\\/]/i.test(value)
+
+/** Czy coś w tym poleceniu wychodzi poza projekt. ours: zwykły plik w folderze projektu. */
+function leaves(value: unknown, ours: (path: string) => boolean): boolean {
+  if (typeof value === 'string') return isPath(value) ? !ours(value) : REACHES_OUT.test(JSON.stringify(value))
+  if (!value || typeof value !== 'object') return false
+  return Object.entries(value).some(([key, inner]) =>
+    // Miejsce zapisu musi być pełną ścieżką, bo inaczej nie wiadomo, gdzie trafi plik.
+    /^(path|destination)$/i.test(key) ? typeof inner !== 'string' || !isPath(inner) || !ours(inner) : REACHES_OUT.test(JSON.stringify(key)) || leaves(inner, ours)
+  )
+}
+
 /** Dowolny kod i klikanie po oknach programu obchodzą naszą zgodę, więc ich nie ma. */
 const BLOCKED = new Set(['risky_eval', 'trigger_action', 'emulate_clicks', 'fill_dialog'])
 export const BLOCKBENCH_BLOCKED = [...BLOCKED].map((name) => `${BLOCKBENCH_TOOLS}${name}`)
@@ -41,21 +61,21 @@ export const blockbenchServer = (): Record<string, McpHttpServerConfig> => ({ [S
 export const onlyLooksAtModel = (tool: string): boolean => tool.startsWith(BLOCKBENCH_TOOLS) && LOOKS.has(tool.slice(BLOCKBENCH_TOOLS.length))
 
 const QUESTIONS: Record<string, string> = {
-  create_project: 'Chce założyć nowy model w Blockbenchu:',
-  export_model: 'Chce wyeksportować model z Blockbencha:',
-  create_texture: 'Chce dodać teksturę w Blockbenchu:',
-  remove_element: 'Chce usunąć część modelu w Blockbenchu:',
-  delete_texture: 'Chce usunąć teksturę w Blockbenchu:'
+  create_project: m`Chce założyć nowy model w Blockbenchu:`,
+  export_model: m`Chce wyeksportować model z Blockbencha:`,
+  create_texture: m`Chce dodać teksturę w Blockbenchu:`,
+  remove_element: m`Chce usunąć część modelu w Blockbenchu:`,
+  delete_texture: m`Chce usunąć teksturę w Blockbenchu:`
 }
 
 /** Pełna treść zgody. Skracamy tylko zakodowane obrazki, bo nie da się ich przeczytać. */
-export function describeBlockbench(tool: string, input: Record<string, unknown>): Omit<Ask, 'id'> {
+export function describeBlockbench(tool: string, input: Record<string, unknown>, ours: (path: string) => boolean): Omit<Ask, 'id'> {
   const name = tool.slice(BLOCKBENCH_TOOLS.length)
   const short = JSON.parse(JSON.stringify(input), (_key, value: unknown) =>
-    typeof value === 'string' ? value.replace(/data:image\/[\w.+-]+;base64,[\w+/=]{100,}/g, (image) => `(obrazek, ${Math.ceil((image.length * 0.75) / 1024)} KB)`) : value
+    typeof value === 'string' ? value.replace(/data:image\/[\w.+-]+;base64,[\w+/=]{100,}/g, (image) => t`(obrazek, ${Math.ceil((image.length * 0.75) / 1024)} KB)`) : value
   ) as Record<string, unknown>
-  const routine = WORKS.has(name) && !REACHES_OUT.test(JSON.stringify(short))
-  return { question: QUESTIONS[name] ?? `Chce zmienić model w Blockbenchu (${name}):`, detail: spell(short) || name, ...(routine ? { notForGod: true } : { manual: true }) }
+  const routine = WORKS.has(name) && !leaves(short, ours)
+  return { question: (QUESTIONS[name] && tr(QUESTIONS[name])) ?? t`Chce zmienić model w Blockbenchu (${name}):`, detail: spell(short) || name, ...(routine ? { notForGod: true } : { manual: true }) }
 }
 
 const NOTE = `Ten ogród to modele 3D. Masz połączenie z Blockbenchem, programem do modeli 3D, który jest otwarty na komputerze użytkownika. Modele, tekstury i animacje robisz właśnie tam.

@@ -9,6 +9,7 @@ import { BOZEK } from './Modes'
 import { useScene } from './Space'
 import { grid } from './world/pixel'
 import { EGGS, officeLayout, OfficeScene, STAND_SCALE, type Egg, type Poke } from './world/office'
+import { locale, t } from '../../shared/i18n'
 
 const SECRETS = 'biuro-sekrety'
 function readSecrets(): Egg[] {
@@ -24,7 +25,7 @@ const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'Ar
 export function OfficeWindow() {
   const [state, setState] = useState<AppState | null>(null)
   useEffect(() => {
-    document.title = 'Biuro Bożka'
+    document.title = t`Biuro Bożka`
     const off = window.garden.onState(setState)
     void window.garden.getState().then(setState)
     return off
@@ -67,7 +68,7 @@ function Room({ state }: { state: AppState }) {
     const last = !found.includes(poke.egg) && found.length === EGGS.length - 1
     if (last) scene.current!.win()
     setFound((all) => (all.includes(poke.egg) ? all : [...all, poke.egg]))
-    setSays({ ...poke, key: Date.now(), ...(last && { text: `Masz wszystkie ${EGGS.length} sekretów! Od dziś noszę koronę.` }) })
+    setSays({ ...poke, key: Date.now(), ...(last && { text: t`Masz wszystkie ${EGGS.length} sekretów! Od dziś noszę koronę.` }) })
   }
   const latest = useRef(tell)
   useEffect(() => void (latest.current = tell))
@@ -143,30 +144,30 @@ function Room({ state }: { state: AppState }) {
           </p>
         )}
         <header className="topbar">
-          <h1 className="pb plaque">Biuro Bożka</h1>
+          <h1 className="pb plaque">{t`Biuro Bożka`}</h1>
           {found.length > 0 && (
-            <span className="pb secrets" title="Złote gruszki pod ekranem to znalezione sekrety. Klikaj w przedmioty">
-              Sekrety: {found.length} z {EGGS.length}
+            <span className="pb secrets" title={t`Złote gruszki pod ekranem to znalezione sekrety. Klikaj w przedmioty`}>
+              {t`Sekrety:`} {found.length} {t`z`} {EGGS.length}
             </span>
           )}
-          <button className="pb light icon-button" aria-label="Otwórz ogród" title="Otwórz ogród" onClick={() => void window.garden.openApp(null)}>
+          <button className="pb light icon-button" aria-label={t`Otwórz ogród`} title={t`Otwórz ogród`} onClick={() => void window.garden.openApp(null)}>
             <Icon name="back" />
           </button>
         </header>
-        <section className="big-screen" style={screen} aria-label="Wielki ekran" data-busy={busy}>
+        <section className="big-screen" style={screen} aria-label={t`Wielki ekran`} data-busy={busy}>
           <div className="screen-tabs">
             <button className="pb" aria-pressed={tab === 'mail'} onClick={() => setTab('mail')}>
-              Poczta{office.mails?.length ? ` (${office.mails.length})` : ''}
+              {t`Poczta`}{office.mails?.length ? ` (${office.mails.length})` : ''}
             </button>
             <button className="pb" aria-pressed={tab === 'docs'} onClick={() => setTab('docs')}>
-              Arkusze i dokumenty
+              {t`Arkusze i dokumenty`}
             </button>
             <button className="pb" aria-pressed={tab === 'calendar'} onClick={() => setTab('calendar')}>
-              Kalendarz
+              {t`Kalendarz`}
             </button>
             {linked && tab === 'mail' && (
               <button className="pb screen-do" disabled={busy} onClick={() => void window.garden.checkMail()}>
-                {busy ? 'Bożek pracuje…' : office.mails ? 'Odśwież' : 'Sprawdź pocztę'}
+                {busy ? t`Bożek pracuje…` : office.mails ? t`Odśwież` : t`Sprawdź pocztę`}
               </button>
             )}
           </div>
@@ -181,11 +182,11 @@ function Room({ state }: { state: AppState }) {
           )}
         </section>
       </div>
-      <SidePanel state={state} className="heaven-panel" label="Rozmowa z bożkiem">
+      <SidePanel state={state} className="heaven-panel" label={t`Rozmowa z bożkiem`}>
         {state.talk ? (
           <TalkAway who={OFFICE_ID} />
         ) : (
-          <Conversation who={BOZEK} agent={bozek} theme={0} draft={draft} setDraft={setDraft} placeholder="Co sprawdzić?" tools={<DetachButton who={OFFICE_ID} draft={draft} onDone={() => setDraft('')} />} />
+          <Conversation who={BOZEK} agent={bozek} theme={0} draft={draft} setDraft={setDraft} placeholder={t`Co sprawdzić?`} tools={<DetachButton who={OFFICE_ID} draft={draft} onDone={() => setDraft('')} />} />
         )}
       </SidePanel>
     </main>
@@ -193,23 +194,23 @@ function Room({ state }: { state: AppState }) {
 }
 
 function Connect({ name, checking, failed }: { name: string; checking: boolean; failed: boolean }) {
-  if (checking) return <p className="screen-empty">Sprawdzam połączenie z Google…</p>
+  if (checking) return <p className="screen-empty">{t`Sprawdzam połączenie z Google…`}</p>
   return (
     <div className="screen-empty">
-      <h2>{failed ? 'Nie udało się sprawdzić połączenia' : `${name} nie jest jeszcze połączony`}</h2>
+      <h2>{failed ? t`Nie udało się sprawdzić połączenia` : t`${name} nie jest jeszcze połączony`}</h2>
       <ol>
-        <li>Kliknij „Połącz Google”. Otworzy się strona Claude w przeglądarce.</li>
-        <li>Zaloguj się tam na to samo konto Claude, z którego korzysta aplikacja.</li>
-        <li>Znajdź Gmail, kliknij Connect i zaloguj się w Google. To samo zrób z Google Drive i Google Calendar.</li>
-        <li>Wróć do tego okna. Bożek sam zauważy połączenie.</li>
+        <li>{t`Kliknij „Połącz Google”. Otworzy się strona Claude w przeglądarce.`}</li>
+        <li>{t`Zaloguj się tam na to samo konto Claude, z którego korzysta aplikacja.`}</li>
+        <li>{t`Znajdź Gmail, kliknij Connect i zaloguj się w Google. To samo zrób z Google Drive i Google Calendar.`}</li>
+        <li>{t`Wróć do tego okna. Bożek sam zauważy połączenie.`}</li>
       </ol>
-      <p>Aplikacja nie widzi Twojego hasła. Bożek czyta sam, ale każde wysłanie i każdą zmianę musisz zatwierdzić.</p>
+      <p>{t`Aplikacja nie widzi Twojego hasła. Bożek czyta sam, ale każde wysłanie i każdą zmianę musisz zatwierdzić.`}</p>
       <div className="mail-actions">
         <button className="pb allow" onClick={() => void window.garden.connect('google')}>
-          Połącz Google
+          {t`Połącz Google`}
         </button>
         <button className="pb light" onClick={() => void window.garden.checkGoogle()}>
-          Sprawdź ponownie
+          {t`Sprawdź ponownie`}
         </button>
       </div>
     </div>
@@ -217,8 +218,8 @@ function Connect({ name, checking, failed }: { name: string; checking: boolean; 
 }
 
 function Mails({ mails, busy }: { mails: Mail[] | null; busy: boolean }) {
-  if (!mails) return <p className="screen-empty">{busy ? 'Bożek zagląda do skrzynki…' : 'Kliknij „Sprawdź pocztę”, a bożek streści nowe maile.'}</p>
-  if (!mails.length) return <p className="screen-empty">Skrzynka przejrzana. Nic nie czeka.</p>
+  if (!mails) return <p className="screen-empty">{busy ? t`Bożek zagląda do skrzynki…` : t`Kliknij „Sprawdź pocztę”, a bożek streści nowe maile.`}</p>
+  if (!mails.length) return <p className="screen-empty">{t`Skrzynka przejrzana. Nic nie czeka.`}</p>
   return (
     <ul className="mails">
       {mails.map((mail) => (
@@ -241,12 +242,12 @@ function Letter({ mail, busy }: { mail: Mail; busy: boolean }) {
   return (
     <li className="pb mail" data-important={mail.important && !mail.replied}>
       <header>
-        <h3>{mail.subject || '(bez tematu)'}</h3>
+        <h3>{mail.subject || t`(bez tematu)`}</h3>
         <small>{mail.when}</small>
       </header>
       <p className="mail-from bits">
         <span>{mail.from}</span>
-        {(mail.replied || mail.important) && <strong>{mail.replied ? 'Odpisano' : 'Ważne'}</strong>}
+        {(mail.replied || mail.important) && <strong>{mail.replied ? t`Odpisano` : t`Ważne`}</strong>}
       </p>
       <p>{mail.summary}</p>
       {answering ? (
@@ -257,8 +258,8 @@ function Letter({ mail, busy }: { mail: Mail; busy: boolean }) {
             rows={2}
             maxLength={4000}
             value={hint}
-            aria-label={`Co odpisać: ${mail.subject}`}
-            placeholder="Napisz w skrócie, co odpisać. Gotowy tekst zobaczysz przed wysłaniem."
+            aria-label={t`Co odpisać: ${mail.subject}`}
+            placeholder={t`Napisz w skrócie, co odpisać. Gotowy tekst zobaczysz przed wysłaniem.`}
             onChange={(event) => setHint(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey) send(event)
@@ -267,23 +268,23 @@ function Letter({ mail, busy }: { mail: Mail; busy: boolean }) {
           />
           <div className="mail-actions">
             <button className="pb allow" type="submit" disabled={!hint.trim()}>
-              Przygotuj odpowiedź
+              {t`Przygotuj odpowiedź`}
             </button>
             <button className="pb light" type="button" onClick={() => setAnswering(false)}>
-              Anuluj
+              {t`Anuluj`}
             </button>
           </div>
         </form>
       ) : (
         <div className="mail-actions">
           <button className="pb allow" onClick={() => setAnswering(true)}>
-            Odpowiedz
+            {t`Odpowiedz`}
           </button>
-          <button className="pb light" disabled={busy} title="Bożek przeczyta cały wątek i opowie w czacie" onClick={() => void window.garden.readMail(mail.id)}>
-            Opowiedz więcej
+          <button className="pb light" disabled={busy} title={t`Bożek przeczyta cały wątek i opowie w czacie`} onClick={() => void window.garden.readMail(mail.id)}>
+            {t`Opowiedz więcej`}
           </button>
-          <button className="pb light" title="Znika z tego ekranu. W Gmailu nic się nie zmieni" onClick={() => void window.garden.ignoreMail(mail.id)}>
-            Ignoruj
+          <button className="pb light" title={t`Znika z tego ekranu. W Gmailu nic się nie zmieni`} onClick={() => void window.garden.ignoreMail(mail.id)}>
+            {t`Ignoruj`}
           </button>
         </div>
       )}
@@ -300,15 +301,15 @@ function Docs({ docs, busy }: { docs: Doc[] | null; busy: boolean }) {
   return (
     <>
       <form className="doc-search" onSubmit={find}>
-        <input className="pb" aria-label="Szukaj na Dysku" placeholder="Czego szukasz? Puste pole: ostatnie pliki" maxLength={500} value={what} onChange={(event) => setWhat(event.target.value)} />
+        <input className="pb" aria-label={t`Szukaj na Dysku`} placeholder={t`Czego szukasz? Puste pole: ostatnie pliki`} maxLength={500} value={what} onChange={(event) => setWhat(event.target.value)} />
         <button className="pb allow" type="submit" disabled={busy}>
-          {busy ? 'Szukam…' : 'Pokaż'}
+          {busy ? t`Szukam…` : t`Pokaż`}
         </button>
       </form>
       {!docs ? (
-        <p className="screen-empty">Bożek może pokazać pliki z Twojego Dysku. O treść zapytaj go w czacie.</p>
+        <p className="screen-empty">{t`Bożek może pokazać pliki z Twojego Dysku. O treść zapytaj go w czacie.`}</p>
       ) : !docs.length ? (
-        <p className="screen-empty">Nic nie znalazłem.</p>
+        <p className="screen-empty">{t`Nic nie znalazłem.`}</p>
       ) : (
         <ul className="mails">
           {docs.map((doc, index) => (
@@ -321,7 +322,7 @@ function Docs({ docs, busy }: { docs: Doc[] | null; busy: boolean }) {
               {doc.link && (
                 <div className="mail-actions">
                   <button className="pb light" onClick={() => void window.garden.openDoc(doc.link!)}>
-                    Otwórz w przeglądarce
+                    {t`Otwórz w przeglądarce`}
                   </button>
                 </div>
               )}
@@ -336,7 +337,7 @@ function Docs({ docs, busy }: { docs: Doc[] | null; busy: boolean }) {
 /** Stan przychodzi za każdym razem jako nowy obiekt, więc porównujemy treść. */
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-const SPAN: Record<number, string> = { 1: 'Dziś', 7: '7 dni', 30: '30 dni' }
+const SPAN: Record<number, string> = { 1: t`Dziś`, 7: t`7 dni`, 30: t`30 dni` }
 
 function dayName(day: string): string {
   const date = new Date(`${day}T12:00:00`)
@@ -344,8 +345,8 @@ function dayName(day: string): string {
   const today = new Date()
   today.setHours(12, 0, 0, 0)
   const away = Math.round((date.getTime() - today.getTime()) / 86_400_000)
-  const name = date.toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' })
-  return away === 0 ? `Dziś, ${name}` : away === 1 ? `Jutro, ${name}` : name
+  const name = date.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
+  return away === 0 ? t`Dziś, ${name}` : away === 1 ? t`Jutro, ${name}` : name
 }
 
 function Calendar({ meetings, busy }: { meetings: Meeting[] | null; busy: boolean }) {
@@ -361,25 +362,25 @@ function Calendar({ meetings, busy }: { meetings: Meeting[] | null; busy: boolea
     <>
       <div className="doc-search calendar-bar">
         <form className="doc-search" onSubmit={add}>
-          <input className="pb" aria-label="Dodaj do kalendarza" placeholder="Np. dentysta w piątek o 15" maxLength={2000} value={wish} onChange={(event) => setWish(event.target.value)} />
+          <input className="pb" aria-label={t`Dodaj do kalendarza`} placeholder={t`Np. dentysta w piątek o 15`} maxLength={2000} value={wish} onChange={(event) => setWish(event.target.value)} />
           <button className="pb allow" type="submit" disabled={busy || !wish.trim()}>
-            Dodaj
+            {t`Dodaj`}
           </button>
         </form>
-        <div className="doc-search" role="group" aria-label="Pokaż kalendarz">
+        <div className="doc-search" role="group" aria-label={t`Pokaż kalendarz`}>
           {CALENDAR_DAYS.map((count) => (
-            <button key={count} className="pb light" disabled={busy} title={`Pokaż wydarzenia: ${SPAN[count].toLowerCase()}`} onClick={() => void window.garden.checkCalendar(count)}>
+            <button key={count} className="pb light" disabled={busy} title={t`Pokaż wydarzenia: ${SPAN[count].toLowerCase()}`} onClick={() => void window.garden.checkCalendar(count)}>
               {SPAN[count]}
             </button>
           ))}
         </div>
       </div>
       {!meetings ? (
-        <p className="screen-empty">{busy ? 'Bożek pracuje…' : 'Wybierz „Dziś”, „7 dni” albo „30 dni”, a bożek pokaże Twoje plany.'}</p>
+        <p className="screen-empty">{busy ? t`Bożek pracuje…` : t`Wybierz „Dziś”, „7 dni” albo „30 dni”, a bożek pokaże Twoje plany.`}</p>
       ) : !meetings.length ? (
-        <p className="screen-empty">Nic nie zaplanowano.</p>
+        <p className="screen-empty">{t`Nic nie zaplanowano.`}</p>
       ) : (
-        <div className="mails" tabIndex={0} aria-label="Wydarzenia">
+        <div className="mails" tabIndex={0} aria-label={t`Wydarzenia`}>
           {days.map((day) => (
             <section key={day} className="day">
               <h3>{dayName(day)}</h3>
@@ -410,10 +411,10 @@ function Event({ meeting, busy }: { meeting: Meeting; busy: boolean }) {
   return (
     <li className="pb mail" data-important={meeting.invite}>
       <header>
-        <h3>{meeting.title || '(bez tytułu)'}</h3>
+        <h3>{meeting.title || t`(bez tytułu)`}</h3>
         <small>{meeting.time}</small>
       </header>
-      {(meeting.place || meeting.invite) && <p className="mail-from">{[meeting.place, meeting.invite && 'zaproszenie czeka na odpowiedź'].filter(Boolean).join(', ')}</p>}
+      {(meeting.place || meeting.invite) && <p className="mail-from">{[meeting.place, meeting.invite && t`zaproszenie czeka na odpowiedź`].filter(Boolean).join(', ')}</p>}
       {meeting.about && <p>{meeting.about}</p>}
       {changing ? (
         <form className="doc-search" onSubmit={send}>
@@ -422,16 +423,16 @@ function Event({ meeting, busy }: { meeting: Meeting; busy: boolean }) {
             autoFocus
             maxLength={2000}
             value={hint}
-            aria-label={`Co zmienić: ${meeting.title}`}
-            placeholder="Np. przesuń na 16"
+            aria-label={t`Co zmienić: ${meeting.title}`}
+            placeholder={t`Np. przesuń na 16`}
             onChange={(event) => setHint(event.target.value)}
             onKeyDown={(event) => event.key === 'Escape' && setChanging(false)}
           />
           <button className="pb allow" type="submit" disabled={busy || !hint.trim()}>
-            Zmień
+            {t`Zmień`}
           </button>
           <button className="pb light" type="button" onClick={() => setChanging(false)}>
-            Anuluj
+            {t`Anuluj`}
           </button>
         </form>
       ) : (
@@ -439,27 +440,27 @@ function Event({ meeting, busy }: { meeting: Meeting; busy: boolean }) {
           {meeting.invite && (
             <>
               <button className="pb allow" disabled={busy} onClick={() => void window.garden.changeMeeting(meeting.id, 'przyjmij')}>
-                Przyjmij
+                {t`Przyjmij`}
               </button>
               <button className="pb light" disabled={busy} onClick={() => void window.garden.changeMeeting(meeting.id, 'odrzuc')}>
-                Odrzuć
+                {t`Odrzuć`}
               </button>
             </>
           )}
           {meet && (
             <button className="pb allow" onClick={() => void window.garden.openDoc(meet)}>
-              Dołącz
+              {t`Dołącz`}
             </button>
           )}
           <button className="pb light" disabled={busy} onClick={() => setChanging(true)}>
-            Zmień
+            {t`Zmień`}
           </button>
-          <button className="pb light" disabled={busy} title="Bożek najpierw poprosi o zgodę" onClick={() => void window.garden.changeMeeting(meeting.id, 'usun')}>
-            Usuń
+          <button className="pb light" disabled={busy} title={t`Bożek najpierw poprosi o zgodę`} onClick={() => void window.garden.changeMeeting(meeting.id, 'usun')}>
+            {t`Usuń`}
           </button>
           {link && (
             <button className="pb light" onClick={() => void window.garden.openDoc(link)}>
-              Otwórz
+              {t`Otwórz`}
             </button>
           )}
         </div>

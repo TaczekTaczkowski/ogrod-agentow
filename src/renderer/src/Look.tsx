@@ -4,8 +4,9 @@ import { Icon } from './Icon'
 import { BODY, Idol, IDOL } from './world/idol'
 import { GAZE, Gaze } from './world/gaze'
 import { GRID } from './world/pixel'
+import { t } from '../../shared/i18n'
 
-const WISHES = ['Co tu widać?', 'Wyjaśnij ten błąd', 'Streść to', 'Przetłumacz na polski', 'Co mam dalej zrobić?']
+const WISHES = [t`Co tu widać?`, t`Wyjaśnij ten błąd`, t`Streść to`, t`Przetłumacz na polski`, t`Co mam dalej zrobić?`]
 /** Mniejszy ruch to kliknięcie, a nie zaznaczanie. */
 const LEAST = 12
 const clamp = (value: number) => Math.max(0, Math.min(1, value))
@@ -134,7 +135,7 @@ export function LookWindow() {
       card.classList.remove('flying')
       for (const animation of card.getAnimations()) animation.cancel()
       setSending(false)
-      setError('Nie udało się wysłać zdjęcia. Spróbuj jeszcze raz.')
+      setError(t`Nie udało się wysłać zdjęcia. Spróbuj jeszcze raz.`)
     }
   }
   const submit = (event: FormEvent) => {
@@ -154,8 +155,8 @@ export function LookWindow() {
         <div className="look-idol" style={{ width: BODY.w * IDOL.zoom, height: BODY.h * IDOL.zoom }}>
           <canvas ref={body} style={{ width: IDOL.w * IDOL.zoom, height: IDOL.h * IDOL.zoom }} aria-hidden="true" />
         </div>
-        <section className="pb look-panel" aria-label="Polecenie dla bożka" onPointerDown={(event) => event.stopPropagation()}>
-          <h2>Co mam z tym zrobić?</h2>
+        <section className="pb look-panel" aria-label={t`Polecenie dla bożka`} onPointerDown={(event) => event.stopPropagation()}>
+          <h2>{t`Co mam z tym zrobić?`}</h2>
           <div className="look-wishes">
             {WISHES.map((text) => (
               <button key={text} type="button" className="pb light" disabled={sending} onClick={() => void send(text)}>
@@ -165,20 +166,20 @@ export function LookWindow() {
           </div>
           <div className="composer">
             <div className="composer-row">
-              <input ref={input} className="pb" value={wish} maxLength={4000} autoComplete="off" aria-label="Polecenie" placeholder="Albo napisz własne polecenie" onChange={(event) => setWish(event.target.value)} />
-              <button className="pb dark" type="submit" aria-label="Wyślij" title="Wyślij" disabled={sending}>
+              <input ref={input} className="pb" value={wish} maxLength={4000} autoComplete="off" aria-label={t`Polecenie`} placeholder={t`Albo napisz własne polecenie`} onChange={(event) => setWish(event.target.value)} />
+              <button className="pb dark" type="submit" aria-label={t`Wyślij`} title={t`Wyślij`} disabled={sending}>
                 <Icon name="send" />
               </button>
             </div>
           </div>
           <p className="look-hint" role={error ? 'alert' : undefined}>
-            {error || (area ? 'Wyślę tylko zaznaczony fragment.' : 'Wyślę cały ekran. Przeciągnij myszą, żeby wybrać fragment.')}
+            {error || (area ? t`Wyślę tylko zaznaczony fragment.` : t`Wyślę cały ekran. Przeciągnij myszą, żeby wybrać fragment.`)}
             {area && !error && (
               <button type="button" className="look-link" onClick={() => setArea(null)}>
-                Cały ekran
+                {t`Cały ekran`}
               </button>
             )}
-            <span>Esc: zamknij</span>
+            <span>{t`Esc: zamknij`}</span>
           </p>
         </section>
       </form>

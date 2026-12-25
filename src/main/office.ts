@@ -2,6 +2,7 @@ import { createSdkMcpServer, tool, type McpSdkServerConfigWithInstance, type Mcp
 import { z } from 'zod'
 import { GOOGLE_IDS, type Ask, type Doc, type GoogleId, type GoogleLinks, type Mail, type Meeting, type Office } from '../shared/types.ts'
 import type { QueryFn } from './agent.ts'
+import { forAgent, t } from '../shared/i18n.ts'
 
 export const OFFICE = 'biuro'
 /** Tu użytkownik łączy Google. Logowanie prowadzi Google, a aplikacja nie widzi hasła ani tokenów. */
@@ -107,7 +108,7 @@ export function officeTools(actions: OfficeActions): McpSdkServerConfigWithInsta
               od: z.string().max(200).describe('Nazwa i adres nadawcy'),
               temat: z.string().max(300),
               kiedy: z.string().max(60).describe('Krótko, np. dziś 9:14 albo 12 maja'),
-              streszczenie: z.string().max(700).describe('Jedno lub dwa zdania po polsku: o co chodzi i czego ktoś chce'),
+              streszczenie: z.string().max(700).describe(forAgent('Jedno lub dwa zdania po polsku: o co chodzi i czego ktoś chce')),
               wazne: z.boolean().describe('true, gdy ktoś czeka na odpowiedź albo zbliża się termin')
             })
           ).max(25)
@@ -163,15 +164,15 @@ export function officeTools(actions: OfficeActions): McpSdkServerConfigWithInsta
 
 function action(tool: string, calendar: boolean): string {
   if (calendar) {
-    if (/^create/.test(tool)) return 'Chce dodać wydarzenie do kalendarza:'
-    if (/^update/.test(tool)) return 'Chce zmienić wydarzenie w kalendarzu:'
-    if (/^delete/.test(tool)) return 'Chce usunąć wydarzenie z kalendarza:'
-    if (/^respond/.test(tool)) return 'Chce odpowiedzieć na zaproszenie:'
+    if (/^create/.test(tool)) return t`Chce dodać wydarzenie do kalendarza:`
+    if (/^update/.test(tool)) return t`Chce zmienić wydarzenie w kalendarzu:`
+    if (/^delete/.test(tool)) return t`Chce usunąć wydarzenie z kalendarza:`
+    if (/^respond/.test(tool)) return t`Chce odpowiedzieć na zaproszenie:`
   }
-  if (/send|reply|forward/.test(tool)) return 'Chce wysłać maila:'
-  if (/draft/.test(tool)) return 'Chce zapisać szkic maila:'
-  if (/delete|trash|spam/.test(tool)) return 'Chce coś usunąć:'
-  return 'Chce coś zmienić na Twoim koncie Google:'
+  if (/send|reply|forward/.test(tool)) return t`Chce wysłać maila:`
+  if (/draft/.test(tool)) return t`Chce zapisać szkic maila:`
+  if (/delete|trash|spam/.test(tool)) return t`Chce coś usunąć:`
+  return t`Chce coś zmienić na Twoim koncie Google:`
 }
 
 /** Co bożek może: czyta bez pytania, a o każdą zmianę prosi, pokazując pełną treść. */

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { AppState } from '../../shared/types'
 import { grid } from './world/pixel'
+import { t } from '../../shared/i18n'
 
 export interface Size {
   w: number
@@ -66,8 +67,8 @@ export function Grips({ x, y, measure, onSize, onStart, onEnd }: {
       <button
         {...grip(main)}
         type="button"
-        aria-label="Zmień rozmiar rozmowy. Użyj strzałek"
-        title="Pociągnij, żeby zmienić rozmiar"
+        aria-label={t`Zmień rozmiar rozmowy. Użyj strzałek`}
+        title={t`Pociągnij, żeby zmienić rozmiar`}
         onKeyDown={(event) => {
           const { w, h } = measure()
           const across = { ArrowLeft: x === 'left' ? 16 : -16, ArrowRight: x === 'left' ? -16 : 16 }[event.key]

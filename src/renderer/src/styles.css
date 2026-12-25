@@ -28,10 +28,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 }
 *, ::before, ::after { font-synthesis: none; corner-shape: var(--corner); }
 .pb { border-radius: var(--r); box-shadow: 0 0 0 1px var(--low); }
-.accounts-panel, .naming, .studio, .planet-name, .held, .god-says, .no-worlds, .pal-panel, .look-panel, .notice-card, .speech .pb, .tag.pb, .feast-seat, .ask, .topbar .pb, .garden-foot .pb, .repo .pb, .planet-remove { --drop: 4.8px; box-shadow: 0 0 0 1.6px var(--edge), 0 var(--drop) 0 1.6px var(--edge); }
-.topbar button.pb, .garden-foot button.pb, button.held, .tag.pb, .feast-seat, .repo .pb, .planet-remove { --drop: 3.2px; }
+.accounts-panel, .naming, .studio, .planet-name, .held, .god-says, .no-worlds, .pal-panel, .look-panel, .notice-card, .speech .pb, .tag.pb, .feast-seat, .ask, .topbar .pb, .trail .pb, .garden-foot .pb, .repo .pb, .planet-remove { --drop: 4.8px; box-shadow: 0 0 0 1.6px var(--edge), 0 var(--drop) 0 1.6px var(--edge); }
+.topbar button.pb, .trail button.pb, .garden-foot button.pb, button.held, .tag.pb, .feast-seat, .repo .pb, .planet-remove { --drop: 3.2px; }
 /* Wciśnięty przycisk siada na swoim cieniu */
-.topbar button.pb:active:not(:disabled), .garden-foot button.pb:active:not(:disabled), button.pb.dark:active:not(:disabled), button.pb.allow:active:not(:disabled) { transform: translateY(3.2px); --drop: 0px; }
+.topbar button.pb:active:not(:disabled), .trail button.pb:active:not(:disabled), .garden-foot button.pb:active:not(:disabled), button.pb.dark:active:not(:disabled), button.pb.allow:active:not(:disabled) { transform: translateY(3.2px); --drop: 0px; }
 .accounts-panel .pb, .naming .pb, .pal-panel .pb:not(.ask), .look-panel .pb, .studio .pb { box-shadow: 0 0 0 1px var(--low); }
 button.pb.dark:not(:disabled), button.pb.allow:not(:disabled) { --drop: 3.2px; box-shadow: 0 0 0 1.6px var(--edge), 0 var(--drop) 0 1.6px var(--edge); }
 .offer.pb, .repository.pb, .account.pb { box-shadow: none; }
@@ -106,6 +106,8 @@ button:disabled:active { transform: none; }
 .topbar-right { flex: none; transform: translateX(calc(var(--room, 0px) * -1)); transition: transform var(--slide); }
 .icon { display: block; width: 20px; height: 20px; object-fit: contain; }
 .icon-button { position: relative; flex: none; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; }
+.trail { position: fixed; left: 16px; bottom: 18px; z-index: 41; /* nad chmurami, żeby dało się cofnąć w locie */ display: flex; gap: 8px; }
+.trail [data-forward] .icon { transform: scaleX(-1); }
 .icon-button[data-auto] { background: #ffcb47; }
 .badge, .nav-ask { min-width: 18px; line-height: 18px; border-radius: 3.2px; text-align: center; background: #c94c3a; color: #fffaea; }
 .badge { position: absolute; top: -6px; right: -6px; }
@@ -129,6 +131,10 @@ button:disabled:active { transform: none; }
 .limit-track [data-level='mid'] { background: #f0a52c; }
 .limit-track [data-level='high'] { background: #c94c3a; }
 .limit small { font-size: inherit; color: #7d4c2e; }
+.limits .limit + .limits-title { margin-top: 8px; }
+.limits[aria-expanded='true'] .spent > span:first-child { min-width: 170px; }
+.new-talk { align-self: center; padding: 4px 8px; border: 0; background: none; font: inherit; color: #7d4c2e; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.new-talk:hover { color: #3f2414; }
 
 /* Postacie */
 .agents { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
@@ -172,6 +178,7 @@ button:disabled:active { transform: none; }
 .feast-seat { position: absolute; transform: translateX(round(-50%, 0.8px)); padding: 1.6px 8px 3.2px; white-space: nowrap; background: #fffaea; }
 
 .bubbles { z-index: 4; }
+.treat { position: absolute; pointer-events: auto; translate: -50% 0; min-height: 40px; padding: 0 14.4px; white-space: nowrap; }
 .speech { position: absolute; transform: translateX(round(-50%, 0.8px)); max-width: 224px; font-size: var(--text); line-height: 1; }
 .speech span {
   display: -webkit-box;

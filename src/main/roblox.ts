@@ -5,6 +5,7 @@ import { dirname } from 'node:path'
 import { z } from 'zod'
 import { ROBLOX_REDIRECT, type Account } from '../shared/types.ts'
 import { Friendly } from './github.ts'
+import { currentLanguage, t } from '../shared/i18n.ts'
 
 /** Oficjalne logowanie Roblox (OAuth 2.0 z PKCE). Hasło zna tylko przeglądarka, a aplikacja nie ma żadnego sekretu. */
 
@@ -14,7 +15,7 @@ const User = z.object({ sub: z.string().regex(/^\d+$/), name: z.string().max(100
 const Tokens = z.object({ access_token: z.string().min(1), refresh_token: z.string().optional() })
 const Saved = z.object({ clientId: z.string().regex(/^\d{5,25}$/), user: z.object({ id: z.string(), name: z.string(), username: z.string() }).nullable() })
 
-const page = (words: string) => `<!doctype html><html lang="pl"><meta charset="utf-8"><title>Ogród agentów</title><body style="font:20px sans-serif;margin:15vh auto;max-width:480px;text-align:center"><p>${words}</p></body></html>`
+const page = (words: string) => `<!doctype html><html lang="${currentLanguage()}"><meta charset="utf-8"><title>${t`Ogród agentów`}</title><body style="font:20px sans-serif;margin:15vh auto;max-width:480px;text-align:center"><p>${words}</p></body></html>`
 const random = () => randomBytes(32).toString('base64url')
 
 export class Roblox {
@@ -52,7 +53,7 @@ export class Roblox {
 
   async login(input: string): Promise<void> {
     const clientId = input.trim()
-    if (!/^\d{5,25}$/.test(clientId)) throw new Friendly('Client ID to sama długa liczba ze strony Roblox. Nie wklejaj tu sekretu ani hasła.')
+    if (!/^\d{5,25}$/.test(clientId)) throw new Friendly(t`Client ID to sama długa liczba ze strony Roblox. Nie wklejaj tu sekretu ani hasła.`)
     this.cancel?.()
     const [verifier, state] = [random(), random()]
     const code = await this.waitForCode(state, () => {
@@ -65,7 +66,7 @@ export class Roblox {
     })
     const tokens = Tokens.parse(await this.post('token', { grant_type: 'authorization_code', code, code_verifier: verifier, client_id: clientId }))
     const answer = await this.get(`${OAUTH}/userinfo`, { headers: { Authorization: `Bearer ${tokens.access_token}` }, signal: AbortSignal.timeout(20_000) })
-    if (!answer.ok) throw new Friendly('Roblox nie podał nazwy konta. Spróbuj jeszcze raz.')
+    if (!answer.ok) throw new Friendly(t`Roblox nie podał nazwy konta. Spróbuj jeszcze raz.`)
     const user = User.parse(await answer.json())
     // Potrzebna była tylko nazwa konta, więc klucz od razu oddajemy, zamiast trzymać go na dysku.
     if (tokens.refresh_token) await this.post('token/revoke', { token: tokens.refresh_token, client_id: clientId }).catch(() => {})
@@ -75,7 +76,7 @@ export class Roblox {
 
   private async post(path: string, body: Record<string, string>): Promise<unknown> {
     const answer = await this.get(`${OAUTH}/${path}`, { method: 'POST', body: new URLSearchParams(body), signal: AbortSignal.timeout(20_000) })
-    if (!answer.ok) throw new Friendly(`Roblox odrzucił logowanie (${answer.status}). Sprawdź Client ID i adres powrotu na stronie Roblox.`)
+    if (!answer.ok) throw new Friendly(t`Roblox odrzucił logowanie (${answer.status}). Sprawdź Client ID i adres powrotu na stronie Roblox.`)
     const words = await answer.text()
     return words ? JSON.parse(words) : null
   }
@@ -92,20 +93,20 @@ export class Roblox {
         server = null
         act()
       }
-      const cancel = () => end(() => reject(new Friendly('Logowanie przerwane.')))
-      const timer = setTimeout(() => end(() => reject(new Friendly('Minęło 5 minut bez logowania. Spróbuj jeszcze raz.'))), PATIENCE)
+      const cancel = () => end(() => reject(new Friendly(t`Logowanie przerwane.`)))
+      const timer = setTimeout(() => end(() => reject(new Friendly(t`Minęło 5 minut bez logowania. Spróbuj jeszcze raz.`))), PATIENCE)
       this.cancel = cancel
       server = createServer((request, response) => {
         const url = new URL(request.url ?? '/', back)
         const say = (status: number, words: string) => response.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' }).end(page(words))
         // Obca strona nie zna stanu, więc nie podstawi swojego kodu.
-        if (request.method !== 'GET' || url.pathname !== back.pathname || url.searchParams.get('state') !== state) return void say(404, 'Tu nic nie ma.')
+        if (request.method !== 'GET' || url.pathname !== back.pathname || url.searchParams.get('state') !== state) return void say(404, t`Tu nic nie ma.`)
         const code = url.searchParams.get('code')
-        say(200, code ? 'Gotowe! Możesz zamknąć tę kartę i wrócić do ogrodu.' : 'Konto nie zostało połączone. Możesz wrócić do ogrodu.')
-        end(() => (code ? resolve(code) : reject(new Friendly('Na stronie Roblox nie wyrażono zgody.'))))
+        say(200, code ? t`Gotowe! Możesz zamknąć tę kartę i wrócić do ogrodu.` : t`Konto nie zostało połączone. Możesz wrócić do ogrodu.`)
+        end(() => (code ? resolve(code) : reject(new Friendly(t`Na stronie Roblox nie wyrażono zgody.`))))
       })
-      server.on('error', () => end(() => reject(new Friendly(`Inny program zajmuje port ${back.port}. Zamknij go i spróbuj jeszcze raz.`))))
-      server.listen(Number(back.port), '127.0.0.1', () => void start().catch(() => end(() => reject(new Friendly('Nie udało się otworzyć przeglądarki.')))))
+      server.on('error', () => end(() => reject(new Friendly(t`Inny program zajmuje port ${back.port}. Zamknij go i spróbuj jeszcze raz.`))))
+      server.listen(Number(back.port), '127.0.0.1', () => void start().catch(() => end(() => reject(new Friendly(t`Nie udało się otworzyć przeglądarki.`)))))
     })
   }
 

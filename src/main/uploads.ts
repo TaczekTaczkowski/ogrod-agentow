@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } f
 import { extname, join } from 'node:path'
 import type { Picture } from './agent.ts'
 import { Friendly } from './github.ts'
+import { t } from '../shared/i18n.ts'
+
 
 /** Pliki dołączone do wiadomości. Leżą w danych aplikacji, a nie w projekcie użytkownika. */
 
@@ -32,7 +34,7 @@ function safeName(name: string): string {
   const clean = name.split(/[\\/]/).pop()!.replace(/[<>:"|?*\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, '_').replace(/^[. ]+|[. ]+$/g, '')
   const end = extname(clean).slice(0, 12)
   const stem = clean.slice(0, clean.length - extname(clean).length).slice(0, 80)
-  return `${/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(stem) ? `_${stem}` : stem || 'plik'}${end}`
+  return `${/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(stem) ? `_${stem}` : stem || t`plik`}${end}`
 }
 
 export class Uploads {
@@ -52,7 +54,7 @@ export class Uploads {
   save(garden: string, id: string, files: Incoming[], inline: boolean): Attachment[] {
     if (inline) {
       const strange = files.find(({ name, data, picture }) => !picture && !/\.pdf$/i.test(name) && !plainText(data))
-      if (strange) throw new Friendly(`Bożek nie otworzy pliku „${strange.name}”. Przyjmuje zdjęcia, PDF-y i krótkie pliki tekstowe.`)
+      if (strange) throw new Friendly(t`Bożek nie otworzy pliku „${strange.name}”. Przyjmuje zdjęcia, PDF-y i krótkie pliki tekstowe.`)
     }
     if (!files.length) return []
     const folder = join(this.folder(garden, id), randomUUID().slice(0, 8))
@@ -66,7 +68,7 @@ export class Uploads {
         return { name: safe, path, ...(picture && { picture }), ...content }
       })
     } catch {
-      throw new Friendly('Nie udało się zapisać załączników. Sprawdź, czy jest miejsce na dysku.')
+      throw new Friendly(t`Nie udało się zapisać załączników. Sprawdź, czy jest miejsce na dysku.`)
     }
   }
 

@@ -4,6 +4,8 @@ import type { AppState, GardenApi, Leap, OpenTarget } from '../shared/types'
 
 // Jedyne, co ekran może zrobić poza sobą.
 const api: GardenApi = {
+  language: ipcRenderer.sendSync('language:get'),
+  setLanguage: (language) => ipcRenderer.invoke('language:set', language),
   getState: () => ipcRenderer.invoke('garden:get'),
   onState: (listener) => {
     const handler = (_event: unknown, state: AppState) => listener(state)
@@ -79,6 +81,7 @@ const api: GardenApi = {
   send: (who, text, files) => ipcRenderer.invoke('garden:send', who, text, files),
   answer: (askId, answer) => ipcRenderer.invoke('garden:answer', askId, answer),
   stop: (who) => ipcRenderer.invoke('garden:stop', who),
+  newTalk: (who) => ipcRenderer.invoke('garden:new-talk', who),
   setAutoAllow: (on) => ipcRenderer.invoke('auto:set', on),
   setUsage: (rules) => ipcRenderer.invoke('usage:set', rules),
   setGodMode: (mode) => ipcRenderer.invoke('god:mode', mode),

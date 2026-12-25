@@ -7,6 +7,7 @@ import { track } from './Resize'
 import { BODY, drawPerch, Idol, IDOL } from './world/idol'
 import { grid, smoothly } from './world/pixel'
 import { useSkin } from './world/skin'
+import { t } from '../../shared/i18n'
 
 /** Środek bożka stojącego w samym rogu, licząc od boku ekranu. */
 const HOME = 121.6
@@ -264,9 +265,9 @@ function Desk({ state }: { state: AppState }) {
           ref={body}
           hidden={away}
           data-solid
-          aria-label={open ? 'Zamknij rozmowę z bożkiem' : 'Porozmawiaj z bożkiem'}
+          aria-label={open ? t`Zamknij rozmowę z bożkiem` : t`Porozmawiaj z bożkiem`}
           aria-expanded={open}
-          title="Kliknij, żeby porozmawiać. Przeciągnij, żeby przenieść. Prawy przycisk: menu"
+          title={t`Kliknij, żeby porozmawiać. Przeciągnij, żeby przenieść. Prawy przycisk: menu`}
           onPointerEnter={() => setHover(true)}
           onPointerLeave={() => setHover(false)}
           style={{ width: BODY.w * IDOL.zoom, height: BODY.h * IDOL.zoom }}

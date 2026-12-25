@@ -2,6 +2,7 @@ import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Account, Accounts } from '../shared/types'
+import { t } from '../shared/i18n.ts'
 
 /** Program dołączony do SDK: to samo logowanie, z którego korzystają gruszki. */
 const CLAUDE = join(import.meta.dirname, `../../node_modules/@anthropic-ai/claude-agent-sdk-win32-${process.arch}/claude.exe`)
@@ -20,7 +21,7 @@ async function claudeAccount(env: NodeJS.ProcessEnv): Promise<Account> {
   const { out } = await run(CLAUDE, ['auth', 'status', '--json'], env)
   try {
     const info = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1)) as { loggedIn?: boolean; email?: string; subscriptionType?: string }
-    if (info.loggedIn) return { connected: true, name: info.email ?? '', detail: info.subscriptionType ? `plan ${info.subscriptionType}` : 'bez planu' }
+    if (info.loggedIn) return { connected: true, name: info.email ?? '', detail: info.subscriptionType ? `plan ${info.subscriptionType}` : t`bez planu` }
   } catch {
     // brak odpowiedzi znaczy to samo, co brak logowania
   }

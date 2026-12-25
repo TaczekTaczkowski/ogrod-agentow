@@ -1,6 +1,7 @@
 import { BrowserWindow, desktopCapturer, screen, type NativeImage, type WebPreferences } from 'electron'
 import type { Area } from '../shared/types'
 import type { Picture } from './agent'
+import { t } from '../shared/i18n.ts'
 
 /** Dłuższy bok zdjęcia. Więcej Claude i tak by zmniejszył albo policzył drożej. */
 const LONGEST = 1920
@@ -37,7 +38,7 @@ export class Look {
       skipTaskbar: true,
       alwaysOnTop: true,
       show: false,
-      title: 'Spojrzenie bożka',
+      title: t`Spojrzenie bożka`,
       backgroundColor: '#113240',
       webPreferences: this.options.webPreferences
     })

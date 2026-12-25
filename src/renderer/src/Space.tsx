@@ -4,6 +4,8 @@ import { Icon } from './Icon'
 import { BlockbenchCheck } from './Blockbench'
 import { StudioCheck } from './Studio'
 import { GalaxyScene, neighborsOf, neighborSpot, PlanetScene, planetSpots, repoSpots } from './world/space'
+import { t } from '../../shared/i18n'
+
 
 /** Podłącza scenę do płótna i pilnuje rozmiaru okna. */
 export function useScene<T extends { resize(width: number, height: number): void; destroy(): void }>(create: (canvas: HTMLCanvasElement) => T): {
@@ -35,37 +37,37 @@ export function useScene<T extends { resize(width: number, height: number): void
 }
 
 export function gardenStatus(garden: GardenInfo): string {
-  if (garden.asks) return 'Czeka na zgodę'
-  if (garden.working) return `Pracuje: ${garden.working}`
-  return 'Spokój'
+  if (garden.asks) return t`Czeka na zgodę`
+  if (garden.working) return t`Pracuje: ${garden.working}`
+  return t`Spokój`
 }
 
 const NO_BRIEF: Brief = { kind: '', what: '', who: '', first: '' }
 /** Pytania przy nowym projekcie i przykłady odpowiedzi. */
 const QUESTIONS: Record<World, { kinds: string[] } & Record<'what' | 'who' | 'first', [string, string]>> = {
   zwykly: {
-    kinds: ['Strona', 'Sklep', 'Aplikacja', 'Gra'],
-    what: ['Co budujesz?', 'Np. strona kawiarni z menu'],
-    who: ['Dla kogo?', 'Np. ludzie z okolicy'],
-    first: ['Co musi działać najpierw?', 'Np. menu i godziny otwarcia']
+    kinds: [t`Strona`, t`Sklep`, t`Aplikacja`, t`Gra`],
+    what: [t`Co budujesz?`, t`Np. strona kawiarni z menu`],
+    who: [t`Dla kogo?`, t`Np. ludzie z okolicy`],
+    first: [t`Co musi działać najpierw?`, t`Np. menu i godziny otwarcia`]
   },
   roblox: {
-    kinds: ['Obby', 'Tycoon', 'Symulator', 'Horror', 'Przygoda'],
-    what: ['Co budujesz?', 'Np. tor przeszkód w wulkanie'],
-    who: ['Dla kogo?', 'Np. dla początkujących graczy'],
-    first: ['Co gracz robi przez pierwszą minutę?', 'Np. trzy łatwe skoki']
+    kinds: [t`Obby`, 'Tycoon', t`Symulator`, 'Horror', t`Przygoda`],
+    what: [t`Co budujesz?`, t`Np. tor przeszkód w wulkanie`],
+    who: [t`Dla kogo?`, t`Np. dla początkujących graczy`],
+    first: [t`Co gracz robi przez pierwszą minutę?`, t`Np. trzy łatwe skoki`]
   },
   blockbench: {
-    kinds: ['Postać', 'Zwierzę', 'Przedmiot', 'Budynek', 'Pojazd'],
-    what: ['Co modelujemy?', 'Np. smok z klocków'],
-    who: ['Do czego?', 'Np. do gry na Roblox albo Minecraft'],
-    first: ['Co ma być gotowe najpierw?', 'Np. sam kształt, bez tekstur']
+    kinds: [t`Postać`, t`Zwierzę`, t`Przedmiot`, t`Budynek`, t`Pojazd`],
+    what: [t`Co modelujemy?`, t`Np. smok z klocków`],
+    who: [t`Do czego?`, t`Np. do gry na Roblox albo Minecraft`],
+    first: [t`Co ma być gotowe najpierw?`, t`Np. sam kształt, bez tekstur`]
   }
 }
 const TEXTS: Record<World, { planet: string; add: string; form: string; place: (root: string) => string }> = {
-  zwykly: { planet: 'Planeta projektów', add: '+ Nowy ogród', form: 'Nowy ogród', place: (root) => `Powstanie folder w ${root}` },
-  roblox: { planet: 'Planeta Roblox', add: '+ Nowa gra', form: 'Nowa gra', place: (root) => `Powstanie folder na notatki i kopie w ${root}. Sama gra jest w Roblox Studio.` },
-  blockbench: { planet: 'Planeta Blockbench', add: '+ Nowy model', form: 'Nowy model', place: (root) => `Powstanie folder na modele w ${root}. Buduje je Pablo w Blockbenchu.` }
+  zwykly: { planet: t`Planeta projektów`, add: t`+ Nowy ogród`, form: t`Nowy ogród`, place: (root) => t`Powstanie folder w ${root}` },
+  roblox: { planet: t`Planeta Roblox`, add: t`+ Nowa gra`, form: t`Nowa gra`, place: (root) => t`Powstanie folder na notatki i kopie w ${root}. Sama gra jest w Roblox Studio.` },
+  blockbench: { planet: t`Planeta Blockbench`, add: t`+ Nowy model`, form: t`Nowy model`, place: (root) => t`Powstanie folder na modele w ${root}. Buduje je Pablo w Blockbenchu.` }
 }
 
 /** Tyle drzew mieści się wygodnie na jednej planecie. */
@@ -129,17 +131,17 @@ export function PlanetScreen({ state, extras, guest, onEnter, onPlan }: { state:
         <div className="topbar-side">
           <div className="topbar-line">
             {extras}
-            <h1 title={state.root}>Układ projektów</h1>
+            <h1 title={state.root}>{t`Układ projektów`}</h1>
           </div>
           {world === 'blockbench' && <BlockbenchCheck fold />}
           {world === 'roblox' && <StudioCheck fold busy={all.some((garden) => garden.working > 0)} />}
           {pages > 1 && (
             <div className="pages">
               <button className="pb light" disabled={first === 0} onClick={() => setPage(first / PAGE - 1)}>
-                Poprzednie
+                {t`Poprzednie`}
               </button>
               <button className="pb light" disabled={first + PAGE >= all.length} onClick={() => setPage(first / PAGE + 1)}>
-                Następne
+                {t`Następne`}
               </button>
             </div>
           )}
@@ -156,7 +158,7 @@ export function PlanetScreen({ state, extras, guest, onEnter, onPlan }: { state:
                 className={`pb planet-name ${garden ? '' : 'dark'}`}
                 data-asks={(garden && garden.asks > 0) || undefined}
                 aria-current={garden ? garden.path === state.active : undefined}
-                title={garden && `${garden.path}${state.gardens.indexOf(garden) < 9 ? `, skrót: Ctrl+${state.gardens.indexOf(garden) + 1}` : ''}`}
+                title={garden && `${garden.path}${state.gardens.indexOf(garden) < 9 ? t`, skrót: Ctrl+${state.gardens.indexOf(garden) + 1}` : ''}`}
                 onFocus={() => setHovered(index)}
                 onBlur={() => setHovered(-1)}
                 onClick={() => void enter(index)}
@@ -167,8 +169,8 @@ export function PlanetScreen({ state, extras, guest, onEnter, onPlan }: { state:
               {garden && (
                 <button
                   className="planet-remove"
-                  aria-label={`Usuń z planety: ${garden.name}`}
-                  title="Usuń z planety (pliki zostają na dysku)"
+                  aria-label={t`Usuń z planety: ${garden.name}`}
+                  title={t`Usuń z planety (pliki zostają na dysku)`}
                   disabled={garden.working > 0}
                   onClick={() => void window.garden.removeGarden(garden.path)}
                 >
@@ -183,13 +185,13 @@ export function PlanetScreen({ state, extras, guest, onEnter, onPlan }: { state:
         const next = neighborSpot(size.width, size.height, index)
         return <div key={index} className="neighbor-globe" title={TEXTS[other].planet} style={{ left: next.x, top: next.y, width: next.r * 2.4, height: next.r * 2.4 }} onClick={() => fly(other)} />
       })}
-      <nav className="worlds" aria-label="Planety">
+      <nav className="worlds" aria-label={t`Planety`}>
         {WORLDS.map((other) => {
           const waits = other !== world && state.gardens.some((garden) => garden.world === other && garden.asks > 0)
           return (
-            <button key={other} className="pb" aria-current={other === world || undefined} title={waits ? 'Ktoś tu czeka na zgodę' : undefined} onClick={() => other !== world && fly(other)}>
+            <button key={other} className="pb" aria-current={other === world || undefined} title={waits ? t`Ktoś tu czeka na zgodę` : undefined} onClick={() => other !== world && fly(other)}>
               {TEXTS[other].planet}
-              {waits && <i aria-label="czeka na zgodę">!</i>}
+              {waits && <i aria-label={t`czeka na zgodę`}>!</i>}
             </button>
           )
         })}
@@ -197,9 +199,9 @@ export function PlanetScreen({ state, extras, guest, onEnter, onPlan }: { state:
       {naming && (
         <form className="pb naming" onSubmit={(event) => void create(event)} onKeyDown={(event) => event.key === 'Escape' && (event.stopPropagation(), setNaming(false))}>
           <h2>{TEXTS[world].form}</h2>
-          <input className="pb" autoFocus aria-label="Nazwa projektu" placeholder="Nazwa projektu" maxLength={60} value={name} onChange={(event) => setName(event.target.value)} />
-          <p className="hint">Odpowiedz, a Gruszko BÓG ułoży plan do zatwierdzenia. Możesz też zostawić puste.</p>
-          <div className="kinds" role="group" aria-label="Rodzaj">
+          <input className="pb" autoFocus aria-label={t`Nazwa projektu`} placeholder={t`Nazwa projektu`} maxLength={60} value={name} onChange={(event) => setName(event.target.value)} />
+          <p className="hint">{t`Odpowiedz, a Gruszko BÓG ułoży plan do zatwierdzenia. Możesz też zostawić puste.`}</p>
+          <div className="kinds" role="group" aria-label={t`Rodzaj`}>
             {ask.kinds.map((kind) => (
               <button key={kind} type="button" className="pb kind" aria-pressed={brief.kind === kind} onClick={() => setBrief({ ...brief, kind: brief.kind === kind ? '' : kind })}>
                 {kind}
@@ -215,13 +217,13 @@ export function PlanetScreen({ state, extras, guest, onEnter, onPlan }: { state:
           <p className="hint" role={error ? 'alert' : undefined}>{error || TEXTS[world].place(state.root)}</p>
           <div className="naming-actions">
             <button className="pb dark" type="submit" disabled={!name.trim()}>
-              {planned ? 'Zasadź i ułóż plan' : 'Zasadź'}
+              {planned ? t`Zasadź i ułóż plan` : t`Zasadź`}
             </button>
             <button className="pb light" type="button" onClick={() => void window.garden.addGarden(world).then((added) => (added.ok ? added.value && onEnter() : setError(added.error)))}>
-              Inny folder
+              {t`Inny folder`}
             </button>
             <button className="pb light" type="button" onClick={() => setNaming(false)}>
-              Anuluj
+              {t`Anuluj`}
             </button>
           </div>
         </form>
@@ -230,7 +232,7 @@ export function PlanetScreen({ state, extras, guest, onEnter, onPlan }: { state:
   )
 }
 
-const starText = (count: number) => (count >= 1000 ? `${Math.round(count / 1000)} tys.` : String(count))
+const starText = (count: number) => (count >= 1000 ? t`${Math.round(count / 1000)} tys.` : String(count))
 const offerKey = (offer: Offer) => `${offer.repo}/${offer.path}`
 
 /** Galaktyka: planety to repozytoria ze skillami. */
@@ -269,7 +271,7 @@ export function GalaxyScreen({ state, extras, guest }: { state: AppState; extras
     if (!result.ok) return setError(result.error)
     setRepos(result.value)
     close()
-    if (!result.value.length) setError('Nic nie znalazłem. Spróbuj innego słowa, najlepiej po angielsku.')
+    if (!result.value.length) setError(t`Nic nie znalazłem. Spróbuj innego słowa, najlepiej po angielsku.`)
   }
 
   useEffect(() => {
@@ -311,7 +313,7 @@ export function GalaxyScreen({ state, extras, guest }: { state: AppState; extras
   async function remove(id: string, name: string) {
     setError('')
     const result = await window.garden.removeSkill(id)
-    if (result.ok) setNews(`Skill „${name}” usunięty.`)
+    if (result.ok) setNews(t`Skill „${name}” usunięty.`)
     else setError(result.error)
   }
 
@@ -329,7 +331,7 @@ export function GalaxyScreen({ state, extras, guest }: { state: AppState; extras
           <div className="topbar-side">
             <div className="topbar-line">
               {extras}
-              <h1>Galaktyka skilli</h1>
+              <h1>{t`Galaktyka skilli`}</h1>
             </div>
             <form
               className="galaxy-search"
@@ -340,13 +342,13 @@ export function GalaxyScreen({ state, extras, guest }: { state: AppState; extras
             >
               <input
                 className="pb"
-                aria-label="Szukaj na GitHubie"
-                placeholder="Szukaj albo wklej link z GitHuba"
+                aria-label={t`Szukaj na GitHubie`}
+                placeholder={t`Szukaj albo wklej link z GitHuba`}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
               <button className="pb dark" type="submit" disabled={searching}>
-                {searching ? 'Szukam…' : 'Szukaj'}
+                {searching ? t`Szukam…` : t`Szukaj`}
               </button>
             </form>
           </div>
@@ -364,32 +366,32 @@ export function GalaxyScreen({ state, extras, guest }: { state: AppState; extras
             >
               <span className="pb">
                 {label(item.name)}
-                <small>Gwiazdki: {starText(item.stars)}</small>
+                <small>{t`Gwiazdki:`} {starText(item.stars)}</small>
               </span>
             </button>
           )
         })}
       </div>
 
-      <aside className="galaxy-panel" aria-label="Skille">
+      <aside className="galaxy-panel" aria-label={t`Skille`}>
         {chosen ? (
           <>
             <button className="pb light back" onClick={close}>
-              Moje skille
+              {t`Moje skille`}
             </button>
             <h2>{chosen}</h2>
             <p className="hint bits">
-              <span>Gwiazdki: {starText(repo?.stars ?? 0)}</span>
-              <span>Licencja: {repo?.license ?? 'nie podano'}</span>
+              <span>{t`Gwiazdki:`} {starText(repo?.stars ?? 0)}</span>
+              <span>{t`Licencja:`} {repo?.license ?? t`nie podano`}</span>
             </p>
             {offers && offers.length > 6 && (
-              <input className="pb filter" aria-label="Filtruj skille" placeholder="Filtruj listę" value={filter} onChange={(event) => setFilter(event.target.value)} />
+              <input className="pb filter" aria-label={t`Filtruj skille`} placeholder={t`Filtruj listę`} value={filter} onChange={(event) => setFilter(event.target.value)} />
             )}
           </>
         ) : (
           <>
-            <h2>Moje skille</h2>
-            <p className="hint">Kliknij planetę, żeby dodać nowe.</p>
+            <h2>{t`Moje skille`}</h2>
+            <p className="hint">{t`Kliknij planetę, żeby dodać nowe.`}</p>
           </>
         )}
         <div role="status">
@@ -397,7 +399,7 @@ export function GalaxyScreen({ state, extras, guest }: { state: AppState; extras
           {!error && news && <p className="pb notice">{news}</p>}
         </div>
         <ul className="offers">
-          {chosen && !offers && <li className="hint">Lecę po listę skilli…</li>}
+          {chosen && !offers && <li className="hint">{t`Lecę po listę skilli…`}</li>}
           {shown?.map((offer) => {
             const installed = offer.installed && state.library.some((skill) => skill.id === offer.installed) ? offer.installed : null
             const working = busy.includes(offerKey(offer))
@@ -407,16 +409,16 @@ export function GalaxyScreen({ state, extras, guest }: { state: AppState; extras
                   <h3>{offer.name}</h3>
                   <p title={offer.about}>{offer.about}</p>
                   <small className="bits">
-                    <span>{installed ? `Ma: ${owners(installed).join(', ') || 'nikt, leży w szopie'}` : `Pliki: ${offer.files}`}</span>
-                    {offer.scripts > 0 && <span>Skrypty: {offer.scripts} (uruchomienie wymaga Twojej zgody)</span>}
+                    <span>{installed ? t`Ma: ${owners(installed).join(', ') || t`nikt, leży w szopie`}` : t`Pliki: ${offer.files}`}</span>
+                    {offer.scripts > 0 && <span>{t`Skrypty:`} {offer.scripts} {t`(uruchomienie wymaga Twojej zgody)`}</span>}
                   </small>
                 </div>
                 {installed ? (
-                  <button className="pb deny" aria-label={`Usuń ${offer.name}`} title="Usuń" onClick={() => void remove(installed, offer.name)}>
+                  <button className="pb deny" aria-label={t`Usuń ${offer.name}`} title={t`Usuń`} onClick={() => void remove(installed, offer.name)}>
                     <Icon name="trash" />
                   </button>
                 ) : (
-                  <button className="pb allow" aria-label={`Dodaj ${offer.name}`} title="Dodaj" disabled={working} onClick={() => void add(offer)}>
+                  <button className="pb allow" aria-label={t`Dodaj ${offer.name}`} title={t`Dodaj`} disabled={working} onClick={() => void add(offer)}>
                     {working ? '…' : <Icon name="plus" />}
                   </button>
                 )}
@@ -430,11 +432,11 @@ export function GalaxyScreen({ state, extras, guest }: { state: AppState; extras
                   <h3>{skill.name}</h3>
                   <p title={skill.about}>{skill.about}</p>
                   <small className="bits">
-                    <span>Ma: {owners(skill.id).join(', ') || 'nikt, leży w szopie'}</span>
+                    <span>{t`Ma:`} {owners(skill.id).join(', ') || t`nikt, leży w szopie`}</span>
                     <span>{skill.source}</span>
                   </small>
                 </div>
-                <button className="pb deny" aria-label={`Usuń ${skill.name}`} title="Usuń" onClick={() => void remove(skill.id, skill.name)}>
+                <button className="pb deny" aria-label={t`Usuń ${skill.name}`} title={t`Usuń`} onClick={() => void remove(skill.id, skill.name)}>
                   <Icon name="trash" />
                 </button>
               </li>

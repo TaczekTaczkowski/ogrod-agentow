@@ -1,4 +1,5 @@
 import type { Offer, Repo } from '../shared/types'
+import { t } from '../shared/i18n.ts'
 
 /** Najpopularniejsze repozytoria ze skillami. Reszta przez wyszukiwarkę. */
 const POPULAR = [
@@ -36,13 +37,13 @@ async function get(url: string, accept = 'application/vnd.github+json'): Promise
       signal: AbortSignal.timeout(20_000)
     })
   } catch {
-    throw new Friendly('Nie mogę połączyć się z GitHubem. Sprawdź internet.')
+    throw new Friendly(t`Nie mogę połączyć się z GitHubem. Sprawdź internet.`)
   }
   if (response.status === 403 || response.status === 429) {
-    throw new Friendly('GitHub prosi o przerwę, bo było za dużo pytań. Spróbuj za kilkanaście minut.')
+    throw new Friendly(t`GitHub prosi o przerwę, bo było za dużo pytań. Spróbuj za kilkanaście minut.`)
   }
-  if (response.status === 404) throw new Friendly('Nie ma takiego publicznego repozytorium.')
-  if (!response.ok) throw new Friendly(`GitHub odpowiedział błędem ${response.status}.`)
+  if (response.status === 404) throw new Friendly(t`Nie ma takiego publicznego repozytorium.`)
+  if (!response.ok) throw new Friendly(t`GitHub odpowiedział błędem ${response.status}.`)
   return response
 }
 
@@ -57,7 +58,7 @@ export async function searchRepos(query: string): Promise<Repo[]> {
   const repo = parseRepo(text)
   const q = !text ? POPULAR.map((name) => `repo:${name}`).join(' ') : repo ? `repo:${repo}` : `${text} skills in:name,description,topics`
   const response = await get(`https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=stars&per_page=8`).catch((error) => {
-    throw error instanceof Friendly && error.message.includes('422') ? new Friendly('Nie ma takiego publicznego repozytorium.') : error
+    throw error instanceof Friendly && error.message.includes('422') ? new Friendly(t`Nie ma takiego publicznego repozytorium.`) : error
   })
   const data = (await response.json()) as {
     items: Array<{ full_name: string; description: string | null; stargazers_count: number; license: { spdx_id: string } | null }>
@@ -76,7 +77,7 @@ function loadTree(repo: string): Promise<Tree> {
     tree = (async () => {
       // Wersja zostaje przypięta, więc pobierasz dokładnie to, co widać na liście.
       const sha = (await (await get(`https://api.github.com/repos/${repo}/commits/HEAD`, 'application/vnd.github.sha')).text()).trim()
-      if (!/^[0-9a-f]{40}$/.test(sha)) throw new Friendly('GitHub zwrócił coś dziwnego. Spróbuj ponownie.')
+      if (!/^[0-9a-f]{40}$/.test(sha)) throw new Friendly(t`GitHub zwrócił coś dziwnego. Spróbuj ponownie.`)
       const data = (await (await get(`https://api.github.com/repos/${repo}/git/trees/${sha}?recursive=1`)).json()) as { tree: Blob[] }
       return { sha, blobs: data.tree.filter((entry) => entry.type === 'blob') }
     })()
@@ -89,7 +90,7 @@ function loadTree(repo: string): Promise<Tree> {
 async function raw(repo: string, sha: string, path: string): Promise<Uint8Array> {
   const response = await get(`https://raw.githubusercontent.com/${repo}/${sha}/${path.split('/').map(encodeURIComponent).join('/')}`, '*/*')
   const bytes = new Uint8Array(await response.arrayBuffer())
-  if (bytes.length > MAX_FILE) throw new Friendly('Plik w tym skillu jest za duży.')
+  if (bytes.length > MAX_FILE) throw new Friendly(t`Plik w tym skillu jest za duży.`)
   return bytes
 }
 
@@ -155,7 +156,7 @@ export async function listOffers(repo: string, installed: (repo: string, path: s
       return true
     })
     .slice(0, MAX_SKILLS)
-  if (!found.length) throw new Friendly('W tym repozytorium nie ma skilli (plików SKILL.md).')
+  if (!found.length) throw new Friendly(t`W tym repozytorium nie ma skilli (plików SKILL.md).`)
   const offers = await pooled(found, 8, async (blob): Promise<Offer> => {
     const folder = folderOf(blob.path)
     const header = readHeader(new TextDecoder().decode(await raw(repo, tree.sha, blob.path)))
@@ -185,10 +186,10 @@ export async function downloadSkill(repo: string, folder: string, id: string): P
   const tree = await loadTree(repo)
   const files = filesIn(tree, folder)
   const main = files.find((file) => file.path === `${folder}/SKILL.md`)
-  if (!main) throw new Friendly('Ten skill zniknął z repozytorium.')
+  if (!main) throw new Friendly(t`Ten skill zniknął z repozytorium.`)
   const total = files.reduce((sum, file) => sum + (file.size ?? 0), 0)
   if (files.length > MAX_FILES || total > MAX_TOTAL) {
-    throw new Friendly(`Ten skill jest za duży: ${files.length} plików, ${(total / 1024 / 1024).toFixed(1)} MB. Największy dozwolony ma 80 plików i 2 MB.`)
+    throw new Friendly(t`Ten skill jest za duży: ${files.length} plików, ${(total / 1024 / 1024).toFixed(1)} MB. Największy dozwolony ma 80 plików i 2 MB.`)
   }
   const header = readHeader(new TextDecoder().decode(await raw(repo, tree.sha, main.path)))
   const loaded = await pooled(files, 8, async (file) => {

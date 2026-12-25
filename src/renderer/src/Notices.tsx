@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { TREE_ID, type Notice } from '../../shared/types'
 import { Portrait } from './Icon'
+import { locale, t } from '../../shared/i18n'
 
-const time = (at: number) => new Date(at).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })
+const time = (at: number) => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
 
 function Card({ notice, onOpen }: { notice: Notice; onOpen: (notice: Notice) => void }) {
   return (
@@ -19,7 +20,7 @@ function Card({ notice, onOpen }: { notice: Notice; onOpen: (notice: Notice) => 
 
 /** Lista ostatnich powiadomień, otwierana z menu. */
 export function NoticeList({ notices, onOpen }: { notices: Notice[]; onOpen: (notice: Notice) => void }) {
-  return notices.length ? [...notices].reverse().map((notice) => <Card key={notice.id} notice={notice} onOpen={onOpen} />) : <p className="hint">Tu zobaczysz, kto skończył pracę albo o coś pyta.</p>
+  return notices.length ? [...notices].reverse().map((notice) => <Card key={notice.id} notice={notice} onOpen={onOpen} />) : <p className="hint">{t`Tu zobaczysz, kto skończył pracę albo o coś pyta.`}</p>
 }
 
 /** Nowe powiadomienia na wierzchu ekranu. Pytania zostają dłużej, a otwarcie listy w menu chowa wszystkie. */

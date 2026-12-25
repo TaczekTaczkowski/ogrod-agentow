@@ -7,13 +7,14 @@ import { DetachButton, TalkAway } from './Talk'
 import { GOD, ModePicker } from './Modes'
 import { gardenStatus, useScene } from './Space'
 import { HeavenScene, heavenLayout } from './world/god'
+import { locale, t } from '../../shared/i18n'
 
 const SAYINGS = [
-  'Niech commit będzie z Tobą.',
-  'Widzę każdy średnik. Tak, ten też.',
-  'Nie będziesz wysyłał bez testów.',
-  'Błogosławię tę gałąź.',
-  'I rzekłem: niech się zbuduje. I się zbudowało.'
+  t`Niech commit będzie z Tobą.`,
+  t`Widzę każdy średnik. Tak, ten też.`,
+  t`Nie będziesz wysyłał bez testów.`,
+  t`Błogosławię tę gałąź.`,
+  t`I rzekłem: niech się zbuduje. I się zbudowało.`
 ]
 
 /** Strzałka w lewo. Prawa to jej odbicie. */
@@ -23,7 +24,7 @@ function Arrow() {
   )
 }
 
-const ago = (iso: string) => new Date(iso).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const ago = (iso: string) => new Date(iso).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 /** Niebo: Gruszko BÓG nad wszystkimi ogrodami, jego tryby i GitHub. */
 export function HeavenScreen({ state, draft, setDraft, extras, guest, onGarden }: {
@@ -92,7 +93,7 @@ export function HeavenScreen({ state, draft, setDraft, extras, guest, onGarden }
       drag.current.moved += Math.abs(by)
       scene.current?.drag(by)
     }
-    const text = touched?.kind === 'world' ? (gardens[touched.index]?.name ?? '') : touched?.kind === 'planet' ? 'Kliknij, żeby wejść do ogrodu. Przeciągnij, żeby potrząsnąć drzewem' : ''
+    const text = touched?.kind === 'world' ? (gardens[touched.index]?.name ?? '') : touched?.kind === 'planet' ? t`Kliknij, żeby wejść do ogrodu. Przeciągnij, żeby potrząsnąć drzewem` : ''
     if (text !== hint.text || !!touched !== hint.pointer) setHint({ text, pointer: !!touched })
   }
   function onUp(event: PointerEvent<HTMLElement>) {
@@ -144,34 +145,34 @@ export function HeavenScreen({ state, draft, setDraft, extras, guest, onGarden }
           <>
             {gardens.length > 1 && (
               <>
-                <button className="turn" style={{ left: spot.left, top: spot.planetY }} aria-label="Poprzedni projekt" title="Poprzedni projekt (strzałka w lewo)" onClick={() => turn(-1)}>
+                <button className="turn" style={{ left: spot.left, top: spot.planetY }} aria-label={t`Poprzedni projekt`} title={t`Poprzedni projekt (strzałka w lewo)`} onClick={() => turn(-1)}>
                   <Arrow />
                 </button>
-                <button className="turn next" style={{ left: spot.right, top: spot.planetY }} aria-label="Następny projekt" title="Następny projekt (strzałka w prawo)" onClick={() => turn(1)}>
+                <button className="turn next" style={{ left: spot.right, top: spot.planetY }} aria-label={t`Następny projekt`} title={t`Następny projekt (strzałka w prawo)`} onClick={() => turn(1)}>
                   <Arrow />
                 </button>
               </>
             )}
-            <button className="pb held" style={{ left: spot.cx, top: spot.labelY }} title={`Wejdź do ogrodu: ${garden.path}`} onClick={() => onGarden(garden.path)}>
+            <button className="pb held" style={{ left: spot.cx, top: spot.labelY }} title={t`Wejdź do ogrodu: ${garden.path}`} onClick={() => onGarden(garden.path)}>
               {garden.name}
               <small aria-live="polite" className="bits">
                 <span>{worldStatus(garden)}</span>
-                {gardens.length > 1 && <span>{`${held + 1} z ${gardens.length}`}</span>}
+                {gardens.length > 1 && <span>{t`${held + 1} z ${gardens.length}`}</span>}
               </small>
             </button>
           </>
         ) : (
-          <p className="pb no-worlds">Nie masz jeszcze żadnego ogrodu. Załóż go na planecie.</p>
+          <p className="pb no-worlds">{t`Nie masz jeszcze żadnego ogrodu. Załóż go na planecie.`}</p>
         )}
       </div>
 
       <SidePanel state={state} className="heaven-panel" label={GOD_NAME}>
         <div className="chat-tabs heaven-tabs">
           <button className="pb" aria-pressed={tab === 'chat'} onClick={() => setTab('chat')}>
-            Rozmowa
+            {t`Rozmowa`}
           </button>
           <button className="pb" aria-pressed={tab === 'git'} onClick={() => setTab('git')}>
-            Commity i GitHub
+            {t`Commity i GitHub`}
           </button>
           {tab === 'chat' && !state.talk && <DetachButton who={GOD_ID} draft={draft} onDone={() => setDraft('')} />}
         </div>
@@ -180,12 +181,12 @@ export function HeavenScreen({ state, draft, setDraft, extras, guest, onGarden }
         ) : state.talk ? (
           <TalkAway who={GOD_ID} />
         ) : (
-          <Conversation who={GOD} agent={god} theme={0} draft={draft} setDraft={setDraft} placeholder={garden ? `Co zrobić z: ${garden.name}?` : 'Co mam sprawdzić?'} above={
+          <Conversation who={GOD} agent={god} theme={0} draft={draft} setDraft={setDraft} placeholder={garden ? t`Co zrobić z: ${garden.name}?` : t`Co mam sprawdzić?`} above={
             god.status === 'idle' && missions.length > 0 && (
               <div className="pb waiting mission">
-                <span>Drzewa wykonują rozkaz: {missions.map((item) => item.name).join(', ')}</span>
+                <span>{t`Drzewa wykonują rozkaz:`} {missions.map((item) => item.name).join(', ')}</span>
                 <button className="pb light" onClick={() => void window.garden.stop(GOD_ID)}>
-                  Zatrzymaj
+                  {t`Zatrzymaj`}
                 </button>
               </div>
             )
@@ -199,7 +200,7 @@ export function HeavenScreen({ state, draft, setDraft, extras, guest, onGarden }
 }
 
 function worldStatus(garden: GardenInfo): string {
-  return garden.mission && !garden.asks ? 'Wykonuje rozkaz' : gardenStatus(garden)
+  return garden.mission && !garden.asks ? t`Wykonuje rozkaz` : gardenStatus(garden)
 }
 
 function GitPanel({ state }: { state: AppState }) {
@@ -217,8 +218,8 @@ function GitPanel({ state }: { state: AppState }) {
     }
   }, [state.gitVersion, count])
 
-  if (!list) return <p className="hint">Czytam commity…</p>
-  if (!list.length) return <p className="hint">Nie masz jeszcze żadnego ogrodu.</p>
+  if (!list) return <p className="hint">{t`Czytam commity…`}</p>
+  if (!list.length) return <p className="hint">{t`Nie masz jeszcze żadnego ogrodu.`}</p>
   return (
     <ul className="offers repos">
       {[...list].sort((a, b) => Number(b.path === state.active) - Number(a.path === state.active)).map((info) => {
@@ -249,35 +250,35 @@ function Publish({ path, site, busy }: { path: string; site: string | null; busy
     setStep('sending')
     const done = await window.garden.publish(path, seen)
     setStep('rest')
-    setResult(done.ok ? { ok: true, text: `Opublikowano: ${done.value}` } : { ok: false, text: done.error })
+    setResult(done.ok ? { ok: true, text: t`Opublikowano: ${done.value}` } : { ok: false, text: done.error })
   }
 
   return (
     <>
       {site && (
-        <button className="link" title="Otwórz stronę" onClick={() => void window.garden.openSite(path)}>
+        <button className="link" title={t`Otwórz stronę`} onClick={() => void window.garden.openSite(path)}>
           {site.replace('https://', '')}
         </button>
       )}
       {plan ? (
-        <div className="pb publish" role="group" aria-label="Zgoda na publikację">
-          <p>Strona będzie publiczna w internecie.</p>
-          <p>Konto Vercel: {plan.account}</p>
-          <p>Projekt: {plan.project}. {plan.exists ? 'Już tam jest, więc jego obecna strona zostanie zastąpiona.' : 'Powstanie nowy.'}</p>
-          <p>Pliki w folderze: {plan.files}</p>
-          {plan.secrets.length > 0 && <p>Nie wyślę tajnych plików, dopiszę je do .vercelignore: {plan.secrets.join(', ')}</p>}
+        <div className="pb publish" role="group" aria-label={t`Zgoda na publikację`}>
+          <p>{t`Strona będzie publiczna w internecie.`}</p>
+          <p>{t`Konto Vercel:`} {plan.account}</p>
+          <p>{t`Projekt:`} {plan.project}. {plan.exists ? t`Już tam jest, więc jego obecna strona zostanie zastąpiona.` : t`Powstanie nowy.`}</p>
+          <p>{t`Pliki w folderze:`} {plan.files}</p>
+          {plan.secrets.length > 0 && <p>{t`Nie wyślę tajnych plików, dopiszę je do .vercelignore:`} {plan.secrets.join(', ')}</p>}
           <div className="naming-actions">
             <button className="pb allow" disabled={busy} onClick={() => void send(plan)}>
-              Zezwól
+              {t`Zezwól`}
             </button>
             <button className="pb light" onClick={() => setPlan(null)}>
-              Odrzuć
+              {t`Odrzuć`}
             </button>
           </div>
         </div>
       ) : (
         <button className="pb light push" disabled={busy || step !== 'rest'} onClick={() => void check()}>
-          {step === 'checking' ? 'Sprawdzam…' : step === 'sending' ? 'Publikuję, to może potrwać kilka minut…' : site ? 'Opublikuj nową wersję' : 'Opublikuj na Vercelu'}
+          {step === 'checking' ? t`Sprawdzam…` : step === 'sending' ? t`Publikuję, to może potrwać kilka minut…` : site ? t`Opublikuj nową wersję` : t`Opublikuj na Vercelu`}
         </button>
       )}
       {result && (
@@ -314,19 +315,19 @@ function Repository({ info, busy, world, site }: { info: GitInfo; busy: boolean;
     <li className="pb repository">
       <h3>{info.name}</h3>
       <p className="bits">
-        <span>{info.repo ? (info.changes ? `Niezapisane pliki: ${info.changes}` : 'Wszystko zapisane') : 'Bez commitów. Pierwszy założy repozytorium.'}</span>
-        {info.ahead > 0 && <span>Do wysłania: {info.ahead}</span>}
+        <span>{info.repo ? (info.changes ? t`Niezapisane pliki: ${info.changes}` : t`Wszystko zapisane`) : t`Bez commitów. Pierwszy założy repozytorium.`}</span>
+        {info.ahead > 0 && <span>{t`Do wysłania:`} {info.ahead}</span>}
       </p>
       {info.link ? (
-        <button className="link" title="Otwórz na GitHubie" onClick={() => void window.garden.openRepo(info.path)}>
+        <button className="link" title={t`Otwórz na GitHubie`} onClick={() => void window.garden.openRepo(info.path)}>
           {info.remote}
         </button>
       ) : (
-        <small>{info.remote ?? 'Nie ma go jeszcze na GitHubie'}</small>
+        <small>{info.remote ?? t`Nie ma go jeszcze na GitHubie`}</small>
       )}
       {(!info.repo || info.changes > 0) && !info.error && (
         <form className="commit-form" onSubmit={save}>
-          <input className="pb" aria-label={`Opis commita, ${info.name}`} placeholder="Co się zmieniło?" value={message} maxLength={500} onChange={(event) => setMessage(event.target.value)} />
+          <input className="pb" aria-label={t`Opis commita, ${info.name}`} placeholder={t`Co się zmieniło?`} value={message} maxLength={500} onChange={(event) => setMessage(event.target.value)} />
           <button className="pb allow" type="submit" disabled={running || busy || !message.trim()}>
             Commit
           </button>
@@ -334,11 +335,11 @@ function Repository({ info, busy, world, site }: { info: GitInfo; busy: boolean;
       )}
       {info.ahead > 0 && (
         <button className="pb dark push" disabled={running || busy} onClick={() => void run(window.garden.push(info.path))}>
-          {running ? 'Chwila…' : info.remote ? 'Wyślij na GitHuba' : 'Załóż prywatne repozytorium i wyślij'}
+          {running ? t`Chwila…` : info.remote ? t`Wyślij na GitHuba` : t`Załóż prywatne repozytorium i wyślij`}
         </button>
       )}
       {world === 'zwykly' && <Publish path={info.path} site={site} busy={busy || running} />}
-      {busy && <small>Ktoś tu jeszcze pracuje, więc commity i publikacja poczekają.</small>}
+      {busy && <small>{t`Ktoś tu jeszcze pracuje, więc commity i publikacja poczekają.`}</small>}
       {(result || info.error) && (
         <p role="status" className={`pb notice ${result?.ok ? '' : 'bad'}`}>
           {result?.text ?? info.error}
@@ -347,7 +348,7 @@ function Repository({ info, busy, world, site }: { info: GitInfo; busy: boolean;
       {commits.length > 0 && (
         <ol className="commits">
           {commits.map((commit, index) => (
-            <li key={commit.id} data-local={index < info.ahead} title={index < info.ahead ? 'Jeszcze nie na GitHubie' : 'Na GitHubie'}>
+            <li key={commit.id} data-local={index < info.ahead} title={index < info.ahead ? t`Jeszcze nie na GitHubie` : t`Na GitHubie`}>
               {commit.text}
               <small className="bits">
                 <span>{ago(commit.at)}</span>
@@ -360,7 +361,7 @@ function Repository({ info, busy, world, site }: { info: GitInfo; busy: boolean;
       )}
       {info.commits.length > 4 && (
         <button className="link" onClick={() => setAll(!all)}>
-          {all ? 'Zwiń' : `Pokaż więcej (${info.commits.length - 4})`}
+          {all ? t`Zwiń` : t`Pokaż więcej (${info.commits.length - 4})`}
         </button>
       )}
     </li>

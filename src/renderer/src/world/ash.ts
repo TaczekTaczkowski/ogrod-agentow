@@ -1,6 +1,6 @@
 import { THEMES } from './backdrop'
 import { art, blit, box, disc, INK, layer, line, mix, noise, outlined, type Ctx, PX, RES } from './pixel'
-import { dryLeaf, sleek } from './prop'
+import { dryLeaf, gleam, sleek } from './prop'
 import { treeFile } from '../../../shared/packs'
 import { remember, skin } from './skin'
 
@@ -220,6 +220,8 @@ function build(theme: number): Parts {
 
 export interface AshPose {
   mood: AshMood
+  /** Światło w oczach drzewa z paczki, od 0 do 1. */
+  glow?: { color: string; power: number } | null
   blink: boolean
   lookX: number
   lookY: number
@@ -242,6 +244,12 @@ export function drawAsh(ctx: Ctx, x: number, foot: number, t: number, theme: num
     ctx.translate(x, foot)
     ctx.scale(1, 1 + Math.sin(t * 1.1) * 0.004)
     if (eyeballs) blit(ctx, eyeballs, -CX + pose.lookX * 1.4, -FOOT + pose.lookY)
+    if (eyeballs && pose.glow) {
+      // Pod korą, więc widać je tylko w dziurach na oczy
+      ctx.globalAlpha = pose.glow.power * (0.8 + Math.sin(t * 5) * 0.2)
+      gleam(ctx, pose.glow.color, 0, -EYES, 20, 12, 'source-over')
+      ctx.globalAlpha = 1
+    }
     blit(ctx, face ?? tree, -CX, -FOOT)
     ctx.restore()
     return

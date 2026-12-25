@@ -17,6 +17,24 @@ export interface Remembered {
   recall: string
   /** Kiedy ostatnio coś się działo. */
   at: number
+  /** Następna wiadomość zaczyna nową rozmowę, bez przypominania dawnej. */
+  fresh?: boolean
+  /** Dotychczasowy koszt tej rozmowy według SDK. Null: nie wiadomo. */
+  spent?: number | null
+}
+
+/** Krótka notatka, z którą gruszka zaczyna nową rozmowę zamiast całej dawnej historii. */
+export interface ProjectNote {
+  /** Stałe ustalenia, które zapisał Jesion. */
+  facts: string
+  done: Array<{ who: string; task: string; result: string; at: number }>
+}
+
+/** Tyle ostatnich zadań zostaje w notatce. */
+const NOTE_TASKS = 6
+const brief = (text: string, max: number) => {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > max ? `${line.slice(0, max)}...` : line
 }
 
 const FROM: ReadonlyArray<ChatMessage['from']> = ['me', 'tree', 'god', 'agent', 'note', 'error']
@@ -59,7 +77,9 @@ export class Memory {
         messages: cut(messages),
         doing: tasks.length ? { tasks, divine: data.doing?.divine === true } : null,
         recall: typeof data.recall === 'string' ? data.recall : '',
-        at: typeof data.at === 'number' ? data.at : 0
+        at: typeof data.at === 'number' ? data.at : 0,
+        fresh: data.fresh === true,
+        spent: typeof data.spent === 'number' ? data.spent : null
       }
     } catch {
       return null // brak pliku albo uszkodzony: postać zaczyna od nowa
@@ -75,6 +95,42 @@ export class Memory {
     } catch (error) {
       console.error('Zapis pamięci:', error) // brak zapisu nie może zatrzymać pracy
     }
+  }
+
+  private noteFile(garden: string): string {
+    return join(this.folder, `${this.prefix(garden)}-notatka.json`)
+  }
+
+  note(garden: string): ProjectNote {
+    try {
+      const data = JSON.parse(readFileSync(this.noteFile(garden), 'utf8')) as Partial<ProjectNote>
+      return {
+        facts: typeof data.facts === 'string' ? data.facts : '',
+        done: (Array.isArray(data.done) ? data.done : []).filter((one) => typeof one?.who === 'string' && typeof one.task === 'string' && typeof one.result === 'string' && typeof one.at === 'number')
+      }
+    } catch {
+      return { facts: '', done: [] }
+    }
+  }
+
+  private saveNote(garden: string, note: ProjectNote): void {
+    try {
+      mkdirSync(this.folder, { recursive: true })
+      const file = this.noteFile(garden)
+      writeFileSync(`${file}.tmp`, JSON.stringify(note))
+      renameSync(`${file}.tmp`, file)
+    } catch (error) {
+      console.error('Zapis notatki:', error)
+    }
+  }
+
+  setFacts(garden: string, facts: string): void {
+    this.saveNote(garden, { ...this.note(garden), facts: facts.trim() })
+  }
+
+  addDone(garden: string, who: string, task: string, result: string): void {
+    const note = this.note(garden)
+    this.saveNote(garden, { ...note, done: [...note.done, { who, task: brief(task, 200), result: brief(result, 350), at: Date.now() }].slice(-NOTE_TASKS) })
   }
 
   /** Zupełnie nowy projekt nie dziedziczy wspomnień po skasowanym o tej samej nazwie. */

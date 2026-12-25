@@ -92,6 +92,7 @@ Na pulpicie pojawi się skrót **Ogród agentów**. Nie przenoś potem pobranego
 |---|---|
 | Ctrl+1 do Ctrl+9 | Przechodzi do ogrodu o tym numerze |
 | Ctrl+0 | Otwiera Gruszko BOGA |
+| Alt+← i Alt+→ | Poprzedni i następny ekran, tak jak strzałki w lewym dolnym rogu |
 | Escape | Chowa rozmowę albo wraca do ogrodu |
 | Ctrl+V w polu wiadomości | Dołącza zdjęcie ze schowka |
 | Ctrl+Alt+B | Spojrzenie na ekran |
@@ -107,11 +108,19 @@ Wszystkie są opcjonalne. Zielona kropka oznacza połączone konto.
 
 ## Możliwości
 
+### Język polski i angielski
+
+Na dole menu wybierz **Polski** albo **English**. Zmienią się teksty we wszystkich oknach, a agenci dostaną zasadę, by odpowiadać w tym języku. Imiona postaci i dawne wiadomości zostają bez zmian.
+
 ### Pliki i zdjęcia w rozmowie
 
 Kliknij spinacz, upuść pliki na rozmowę albo wklej zdjęcie przez Ctrl+V. Jedna wiadomość mieści 8 plików, do 20 MB każdy i 50 MB razem.
 
 Gruszka czyta dołączone pliki bez pytania. Bożek nie ma dostępu do plików na dysku, więc przyjmuje tylko zdjęcia, PDF-y i krótkie pliki tekstowe. Kopie leżą w `%APPDATA%\Ogród agentów\zalaczniki`, a te starsze niż 30 dni znikają przy starcie aplikacji.
+
+### Karmienie i podlewanie
+
+Po udanym zadaniu nad gruszką pojawia się przycisk **Nakarm**, a nad Jesionem **Podlej**. Jesion czeka, aż skończą wszystkie gruszki. Jedno zadanie to jedna nagroda. To tylko zabawa: nie zużywa limitu planu.
 
 ### Gruszko BÓG
 
@@ -153,7 +162,7 @@ Potrzebny jest [Blockbench](https://www.blockbench.net) i wtyczka [Blockbench MC
 2. W Blockbenchu wejdź w **File > Plugins > Load Plugin from URL**, wklej adres i zatwierdź.
 3. Wróć do aplikacji i kliknij **Sprawdź**.
 
-Modele buduje Pablo. Ogląda bez pytania, a zmiany pokazuje w oknie zgody. Uruchamianie dowolnego kodu w Blockbenchu jest zablokowane.
+Modele buduje Pablo. Ogląda bez pytania, a zmiany pokazuje w oknie zgody. Auto-zgoda przepuszcza pracę nad modelem oraz pliki w folderze projektu. O pliki spoza niego i adresy internetowe Pablo zawsze pyta. Uruchamianie dowolnego kodu w Blockbenchu jest zablokowane.
 
 ### Paczki grafik
 
@@ -173,6 +182,7 @@ Poza `pack.json` każdy plik jest opcjonalny. Czego paczka nie ma, to rysuje apl
 - Aplikacja nie widzi Twoich haseł i nie zapisuje tokenów. Logowanie obsługują oficjalne programy i przeglądarka.
 - Rozmowy, w tym treść maili streszczonych przez bożka, zapisują się w `%APPDATA%\Ogród agentów\rozmowy.md`, tylko na tym komputerze.
 - Jesion, gruszki i Gruszko BÓG pamiętają rozmowy po ponownym uruchomieniu. Bożek zaczyna od nowa.
+- W tych samych danych aplikacji leży krótka notatka o każdym projekcie: ustalenia Jesiona i 6 ostatnich zadań.
 
 ## Koszty
 
@@ -180,7 +190,11 @@ Poza `pack.json` każdy plik jest opcjonalny. Czego paczka nie ma, to rysuje apl
 - Aplikacja usuwa klucze API ze swojego środowiska i zatrzymuje gruszki, gdy limit się skończy.
 - Przy dużym zadaniu postać robi przerwę i pyta: **Kontynuuj** albo **Zakończ**. To ochrona limitu, a nie opłata.
 - Przerwa przychodzi też, gdy zużycie planu dojdzie do 80%. Oba progi zmienisz w **Menu > Ustawienia > Zużycie planu**.
-- „Zużycie (szacunek)” to orientacyjna wartość, a nie rachunek.
+- Jesion i Gruszko BÓG pracują na modelu Sonnet. Opus włącza się tylko przy najtrudniejszych sprawach.
+- Drobną prośbę do Jesiona sprawdza najpierw tani model Haiku i przekazuje ją prosto do jednej gruszki.
+- Do nowego zadania od Jesiona gruszka zaczyna krótką rozmowę z notatką o projekcie zamiast całej dawnej historii. Sam zrobisz to przyciskiem **Nowy temat? Zacznij nową rozmowę** pod ostatnią wiadomością.
+- Gruszko BÓG zleca najwyżej jedną poprawkę, a potem pyta, czy kontynuować.
+- Po kliknięciu paska limitu zobaczysz, kto ile zużył w ostatnich 7 dniach. „Zużycie (szacunek)” to orientacyjna wartość, a nie rachunek.
 - Dla pewności sprawdź na claude.ai w **Settings > Usage**, czy **Usage credits** są wyłączone.
 
 ## Gdy coś nie działa
@@ -216,6 +230,7 @@ src/
 ├─ preload/index.ts       jedyne funkcje dostępne dla ekranu
 ├─ renderer/src/          ekran w Reakcie
 │  ├─ App.tsx, Garden.tsx ogród
+│  ├─ Trail.tsx           strzałki Wstecz i Dalej
 │  ├─ Space.tsx           Układ projektów i Galaktyka skilli
 │  ├─ Conversation.tsx, Attachments.tsx  rozmowa i załączniki
 │  ├─ Heaven.tsx, Office.tsx, Pal.tsx, Look.tsx  pozostałe ekrany i okna
@@ -225,7 +240,9 @@ src/
 │     ├─ world.ts         ogród, pear.ts: gruszki, rpg.ts: stroje, cart.ts: taczki
 │     ├─ space.ts         planety i galaktyka
 │     └─ skin.ts, dress.ts  zakładanie paczki grafik
-└─ shared/                typy, paleta kolorów i format paczek
+└─ shared/                typy, paleta kolorów, format paczek i teksty
+   ├─ i18n.ts            wybór języka
+   └─ en.ts              angielskie tłumaczenia
 docs/gify/                nagrania do tego pliku
 ikona/                    ikona aplikacji
 paczki/retro-look/        dołączona paczka grafik

@@ -42,7 +42,8 @@ const PROPS = {
   sztaluga: [34, 46], obraz: [24, 23], garncarstwo: [28, 16], wazon: [22, 28], 'wazon-malowany': [22, 28],
   ksiega: [34, 36], pismo: [34, 36], pioro: [14, 20], maszyna: [32, 37], wydruk: [16, 26],
   kwiat: [22, 22], lisc: [12, 6], ziemia: [24, 10], konewka: [24, 16], kociol: [30, 40],
-  herbata: [10, 10], kwiatek: [10, 14], ksiazka: [18, 12]
+  herbata: [10, 10], kwiatek: [10, 14], ksiazka: [18, 12],
+  'przysmak-1': [14, 22], 'przysmak-2': [14, 22], 'przysmak-3': [14, 22], kropla: [6, 8], kaluza: [60, 12]
 } as const satisfies Record<string, readonly [number, number]>
 /** Większe przedmioty. Rozmiar w jednostkach sceny, po 2,5 piksela. */
 const THINGS = {

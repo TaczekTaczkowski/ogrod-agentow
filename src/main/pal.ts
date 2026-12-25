@@ -1,5 +1,6 @@
 import { BrowserWindow, Menu, screen, type WebPreferences } from 'electron'
 import type { Layout, Leap, Perch } from '../shared/types'
+import { t } from '../shared/i18n.ts'
 
 // Wielokrotność 20, żeby skalowanie ekranu 125% albo 150% nie dawało ułamków piksela.
 const [WIDTH, HEIGHT] = [800, 760]
@@ -91,23 +92,23 @@ export class Pal {
   menu(window: BrowserWindow): void {
     const key = this.options.lookKey()
     Menu.buildFromTemplate([
-      { label: `Spójrz na ekran${key ? ` (${key})` : ''}`, click: this.options.openLook },
-      { label: 'DO BIURA', click: this.options.openOffice },
-      { label: 'Otwórz ogród', click: this.options.openApp },
+      { label: t`Spójrz na ekran${key ? ` (${key})` : ''}`, click: this.options.openLook },
+      { label: t`DO BIURA`, click: this.options.openOffice },
+      { label: t`Otwórz ogród`, click: this.options.openApp },
       {
-        label: 'Przenieś bożka',
+        label: t`Przenieś bożka`,
         submenu: [
-          { label: 'Na dół, po lewej', click: () => this.options.setPerch({ side: 'left', cloud: false, offset: 0 }) },
-          { label: 'Na dół, po prawej', click: () => this.options.setPerch({ side: 'right', cloud: false, offset: 0 }) },
-          { label: 'Na lewą chmurkę', click: () => this.options.setPerch({ side: 'left', cloud: true, offset: 0 }) },
-          { label: 'Na prawą chmurkę', click: () => this.options.setPerch({ side: 'right', cloud: true, offset: 0 }) },
+          { label: t`Na dół, po lewej`, click: () => this.options.setPerch({ side: 'left', cloud: false, offset: 0 }) },
+          { label: t`Na dół, po prawej`, click: () => this.options.setPerch({ side: 'right', cloud: false, offset: 0 }) },
+          { label: t`Na lewą chmurkę`, click: () => this.options.setPerch({ side: 'left', cloud: true, offset: 0 }) },
+          { label: t`Na prawą chmurkę`, click: () => this.options.setPerch({ side: 'right', cloud: true, offset: 0 }) },
           { type: 'separator' },
-          { label: 'Niech spaceruje po pulpicie', click: () => this.options.setPerch(null) }
+          { label: t`Niech spaceruje po pulpicie`, click: () => this.options.setPerch(null) }
         ]
       },
-      { label: 'Schowaj bożka', click: this.options.hide },
+      { label: t`Schowaj bożka`, click: this.options.hide },
       { type: 'separator' },
-      { label: 'Zakończ aplikację', click: this.options.quit }
+      { label: t`Zakończ aplikację`, click: this.options.quit }
     ]).popup({ window })
   }
 

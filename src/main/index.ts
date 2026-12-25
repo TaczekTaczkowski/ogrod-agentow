@@ -19,6 +19,8 @@ import { Music } from './music'
 import { CONNECTORS_PAGE, googleLink } from './office'
 import { Packs } from './packs'
 import { Pal } from './pal'
+import { currentLanguage, readLanguage, t } from '../shared/i18n'
+
 
 // Usuwamy klucze także z samej aplikacji, zanim cokolwiek ruszy.
 const env = planOnlyEnv(process.env)
@@ -30,6 +32,8 @@ let office: BrowserWindow | null = null
 let talk: BrowserWindow | null = null
 /** Gdzie w oknie biura stoi bożek. */
 let stand = { x: 0, y: 0, scale: 1 }
+/** Biuro wczytało się od nowa, a bożek już w nim jest. */
+let landAgain = false
 let timer: NodeJS.Timeout | null = null
 
 const icons = new Map<string, NativeImage>()
@@ -89,10 +93,10 @@ function renew(): boolean {
   if (god.status !== 'idle' || bozek.status !== 'idle' || gardens.some((garden) => garden.working > 0)) {
     const choice = dialog.showMessageBoxSync({
       type: 'question',
-      title: 'Ogród agentów',
-      message: 'Jest nowa wersja aplikacji, ale ktoś jeszcze pracuje.',
-      detail: 'Uruchomienie nowej wersji przerwie tę pracę.',
-      buttons: ['Uruchom nową wersję', 'Poczekaj'],
+      title: t`Ogród agentów`,
+      message: t`Jest nowa wersja aplikacji, ale ktoś jeszcze pracuje.`,
+      detail: t`Uruchomienie nowej wersji przerwie tę pracę.`,
+      buttons: [t`Uruchom nową wersję`, t`Poczekaj`],
       defaultId: 1,
       cancelId: 1
     })
@@ -185,6 +189,7 @@ const PAL_CAN: Rules = {
   'garden:get': () => true,
   'garden:send': (id) => id === GOD_ID || id === OFFICE_ID,
   'garden:stop': (id) => id === GOD_ID || id === OFFICE_ID,
+  'garden:new-talk': (id) => id === GOD_ID || id === OFFICE_ID,
   'garden:answer': (askId) => askedBy('god', askId) || askedBy('bozek', askId),
   'god:mode': () => true,
   'pal:solid': () => true,
@@ -208,6 +213,7 @@ const OFFICE_CAN: Rules = {
   'garden:get': () => true,
   'garden:send': (id) => id === OFFICE_ID,
   'garden:stop': (id) => id === OFFICE_ID,
+  'garden:new-talk': (id) => id === OFFICE_ID,
   'garden:answer': (askId) => askedBy('bozek', askId),
   'pal:open': () => true,
   'accounts:connect': (id) => id === 'google',
@@ -218,7 +224,7 @@ const OFFICE_CAN: Rules = {
 
 /** Osobne okno rozmowy: pisanie z każdą postacią i odpowiadanie na jej prośby. */
 const TALK_CAN: Rules = {
-  ...Object.fromEntries(['garden:get', 'packs:current', 'garden:send', 'garden:stop', 'garden:answer', 'god:mode', 'talk:turn', 'talk:close'].map((name) => [name, () => true])),
+  ...Object.fromEntries(['garden:get', 'packs:current', 'garden:send', 'garden:stop', 'garden:new-talk', 'garden:answer', 'god:mode', 'talk:turn', 'talk:close'].map((name) => [name, () => true])),
   'accounts:connect': (id) => id === 'claude'
 }
 
@@ -258,7 +264,7 @@ const readUploads = (value: unknown): Incoming[] => {
   if (value === undefined) return []
   if (!Array.isArray(value) || !value.every((file) => typeof file?.name === 'string' && file.data instanceof Uint8Array)) throw new Error('Złe załączniki')
   const files = value as Upload[]
-  if (files.length > UPLOADS.count || files.some((file) => file.data.length > UPLOADS.size) || files.reduce((sum, file) => sum + file.data.length, 0) > UPLOADS.total) throw new Friendly('Za dużo plików naraz. Wyślij je w kilku wiadomościach.')
+  if (files.length > UPLOADS.count || files.some((file) => file.data.length > UPLOADS.size) || files.reduce((sum, file) => sum + file.data.length, 0) > UPLOADS.total) throw new Friendly(t`Za dużo plików naraz. Wyślij je w kilku wiadomościach.`)
   return files.map(({ name, data }) => {
     const bytes = Buffer.from(data)
     return { name, data: bytes, picture: photo(bytes) }
@@ -285,7 +291,7 @@ async function attempt<T>(action: () => Promise<T> | T): Promise<Result<T>> {
     return { ok: true, value: await action() }
   } catch (error) {
     if (!(error instanceof Friendly)) console.error(error)
-    return { ok: false, error: error instanceof Friendly ? error.message : 'Coś poszło nie tak. Spróbuj ponownie.' }
+    return { ok: false, error: error instanceof Friendly ? error.message : t`Coś poszło nie tak. Spróbuj ponownie.` }
   }
 }
 
@@ -294,7 +300,7 @@ handle('packs:list', () => packs.list())
 handle('packs:use', (id) => attempt(() => (packs.use(id === null ? null : text(id)), packs.list())))
 handle('packs:import', () =>
   attempt(async () => {
-    const result = await dialog.showOpenDialog(win!, { title: 'Wybierz folder paczki, czyli ten z plikiem pack.json', buttonLabel: 'Wczytaj paczkę', properties: ['openDirectory'] })
+    const result = await dialog.showOpenDialog(win!, { title: t`Wybierz folder paczki, czyli ten z plikiem pack.json`, buttonLabel: t`Wczytaj paczkę`, properties: ['openDirectory'] })
     if (!result.canceled && result.filePaths[0]) packs.import(result.filePaths[0])
     return packs.list()
   })
@@ -335,12 +341,23 @@ handle('garden:send', (id, message, files) =>
 )
 handle('garden:answer', (askId, answer) => keeper.answer(text(askId), typeof answer === 'number' ? answer : answer === true))
 handle('garden:stop', (id) => keeper.stop(actorId(id)))
+handle('garden:new-talk', (id) => keeper.newTalk(actorId(id)))
 handle('god:mode', (value) => {
   const mode = GOD_MODES.find((known) => known === value)
   if (mode) keeper.setGodMode(mode)
 })
 // Tylko główne okno: żadna lista uprawnień innych okien tego nie zawiera.
 handle('auto:set', (on) => keeper.setAutoAllow(on === true))
+// Preload pyta o język, zanim ekran narysuje pierwszy tekst.
+ipcMain.on('language:get', (event) => (event.returnValue = currentLanguage()))
+handle('language:set', (value) => {
+  if (value === currentLanguage()) return
+  keeper.setLanguage(readLanguage(value))
+  // Wczytany na nowo ekran ma od razu wszystkie teksty w nowym języku. Agenci pracują dalej, bo żyją w tym procesie.
+  if (office) landAgain = true
+  pal.stretch(false)
+  for (const window of [win, pal.window, office, talk]) if (window && !window.isDestroyed()) window.webContents.reload()
+})
 handle('usage:set', (rules) => keeper.setUsage(rules && typeof rules === 'object' ? rules : {}))
 handle('git:read', () => keeper.readGit())
 handle('git:commit', (path, message) => attempt(() => keeper.commit(text(path), text(message))))
@@ -379,7 +396,11 @@ handle('office:ready', (x, y, scale) => {
   const first = !stand.x
   const zoom = evenZoom(office)
   stand = { x: (x as number) * zoom, y: (y as number) * zoom, scale: scale as number }
-  if (!first) return
+  if (!first) {
+    if (landAgain) office.webContents.send('office:landed')
+    landAgain = false
+    return
+  }
   const go = () => (pal.window ? jump(false) : office?.webContents.send('office:landed'))
   if (office.isVisible()) go()
   else office.once('show', go)
@@ -467,7 +488,7 @@ handle('roblox:backup', (other) =>
     const garden = keeper.robloxGarden()
     let file = other === true ? null : keeper.placeFile(garden)
     if (!file) {
-      const result = await dialog.showOpenDialog(win!, { title: 'Wskaż zapisany plik gry z Roblox Studio', buttonLabel: 'Zrób kopię', filters: [{ name: 'Gra Roblox', extensions: ['rbxl', 'rbxlx'] }], properties: ['openFile'] })
+      const result = await dialog.showOpenDialog(win!, { title: t`Wskaż zapisany plik gry z Roblox Studio`, buttonLabel: t`Zrób kopię`, filters: [{ name: t`Gra Roblox`, extensions: ['rbxl', 'rbxlx'] }], properties: ['openFile'] })
       file = result.canceled ? null : (result.filePaths[0] ?? null)
     }
     return file && keeper.backupGame(garden, file)
@@ -481,9 +502,9 @@ handle('garden:create', (name, world, brief) =>
 )
 handle('garden:add', async (world) => {
   const result = await dialog.showOpenDialog(win!, {
-    title: 'Wybierz folder projektu na nowy ogród',
+    title: t`Wybierz folder projektu na nowy ogród`,
     ...(existsSync(ROOT) && { defaultPath: ROOT }),
-    buttonLabel: 'Załóż ogród',
+    buttonLabel: t`Załóż ogród`,
     properties: ['openDirectory', 'createDirectory']
   })
   return attempt(() => {
@@ -568,7 +589,7 @@ function openTalk(who: ActorId, draft = ''): void {
     minHeight: 440,
     useContentSize: true,
     show: false,
-    title: 'Rozmowa',
+    title: t`Rozmowa`,
     icon: join(import.meta.dirname, '../../ikona/ogrod.ico'),
     backgroundColor: '#fffaea',
     webPreferences
@@ -636,7 +657,7 @@ function openOffice(): void {
     minHeight: 600,
     useContentSize: true,
     show: false,
-    title: 'Biuro Bożka',
+    title: t`Biuro Bożka`,
     icon: join(import.meta.dirname, '../../ikona/ogrod.ico'),
     backgroundColor: '#3b2a5e',
     webPreferences
@@ -665,7 +686,7 @@ function createWindow(): void {
     minHeight: 600,
     useContentSize: true,
     show: false,
-    title: 'Ogród agentów',
+    title: t`Ogród agentów`,
     icon: join(import.meta.dirname, '../../ikona/ogrod.ico'),
     backgroundColor: '#5fb4e6',
     webPreferences

@@ -15,8 +15,10 @@ import { accountProblem, readLimits } from './limits.ts'
 import { BLOCKBENCH_BLOCKED, BLOCKBENCH_TOOLS, blockbenchServer, describeBlockbench, onlyLooksAtModel } from './blockbench.ts'
 import type { Attachment } from './uploads.ts'
 import { beyondRole, describeStudio, onlyLooks, STUDIO_BLOCKED, STUDIO_TOOLS, studioServer, type StudioRole } from './studio.ts'
-import { persona } from './personas.ts'
+import { languageNote, persona } from './personas.ts'
 import type { Slots } from './slots.ts'
+import { forAgent, locale, m, t, tr } from '../shared/i18n.ts'
+
 
 export type QueryFn = (params: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => Query
 
@@ -25,14 +27,14 @@ const TOOLS = ['Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash', 'PowerShell', 'S
 const READ_ONLY = new Set(['Read', 'Glob', 'Grep'])
 
 export const TEXT = {
-  login: 'Uruchom `claude` w terminalu i się zaloguj.',
+  login: m`Uruchom \`claude\` w terminalu i się zaloguj.`,
   notPlan:
-    'Praca zatrzymana, bo to połączenie nie używa logowania z planu Claude i mogłoby kosztować osobno. Uruchom `claude` w terminalu, wpisz /login i wybierz konto z planem.',
-  pause: { size: 'Przerwa: to duże zadanie.', plan: 'Przerwa: zużycie planu doszło do progu z ustawień.' },
-  bigPicture: 'To zadanie ze zdjęciem było za duże na jeden raz. Pokaż ekran jeszcze raz i poproś o mniejszy kawałek.',
-  stopped: 'Zatrzymano.',
-  overloaded: 'Claude jest teraz przeciążony. Spróbuj ponownie za chwilę.',
-  noFolder: 'Nie widzę folderu tego projektu. Może został przeniesiony albo usunięty.',
+    m`Praca zatrzymana, bo to połączenie nie używa logowania z planu Claude i mogłoby kosztować osobno. Uruchom \`claude\` w terminalu, wpisz /login i wybierz konto z planem.`,
+  pause: { size: m`Przerwa: to duże zadanie.`, plan: m`Przerwa: zużycie planu doszło do progu z ustawień.` },
+  bigPicture: m`To zadanie ze zdjęciem było za duże na jeden raz. Pokaż ekran jeszcze raz i poproś o mniejszy kawałek.`,
+  stopped: m`Zatrzymano.`,
+  overloaded: m`Claude jest teraz przeciążony. Spróbuj ponownie za chwilę.`,
+  noFolder: m`Nie widzę folderu tego projektu. Może został przeniesiony albo usunięty.`,
   denied: 'Użytkownik odrzucił tę akcję. Nie wykonuj jej innym sposobem. Zapytaj, co dalej.'
 }
 
@@ -42,9 +44,9 @@ const AFTER_PAUSE =
 
 function limitText(resetsAt?: number): string {
   const when = resetsAt
-    ? ` Odnowi się ${new Date(resetsAt * 1000).toLocaleString('pl-PL', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}.`
-    : ' Poczekaj, aż się odnowi.'
-  return `Skończył się limit Twojego planu Claude, więc przestaję pracować.${when}`
+    ? t` Odnowi się ${new Date(resetsAt * 1000).toLocaleString(locale(), { weekday: 'long', hour: '2-digit', minute: '2-digit' })}.`
+    : t` Poczekaj, aż się odnowi.`
+  return t`Skończył się limit Twojego planu Claude, więc przestaję pracować.${when}`
 }
 
 /** Pokazuje niewidoczne znaki sterujące, żeby treść zgody nie mogła niczego ukryć. */
@@ -57,23 +59,23 @@ function reveal(text: string): string {
 
 export function describe(tool: string, input: Record<string, unknown>): Omit<Ask, 'id'> {
   const { command, description: _description, file_path, content, old_string, new_string, ...rest } = input
-  let question = `Chce użyć narzędzia ${tool}:`
+  let question = t`Chce użyć narzędzia ${tool}:`
   let detail: string
   if (typeof command === 'string') {
-    question = 'Chce uruchomić komendę w Twoim projekcie:'
+    question = t`Chce uruchomić komendę w Twoim projekcie:`
     detail = command
   } else if (tool === 'Write') {
-    question = 'Chce zapisać plik:'
+    question = t`Chce zapisać plik:`
     detail = `${file_path}\n\n${content}`
   } else if (tool === 'Edit') {
-    question = 'Chce zmienić plik:'
-    detail = `${file_path}\n\nByło:\n${old_string}\n\nBędzie:\n${new_string}`
+    question = t`Chce zmienić plik:`
+    detail = t`${file_path}\n\nByło:\n${old_string}\n\nBędzie:\n${new_string}`
   } else {
-    if (READ_ONLY.has(tool)) question = 'Chce zajrzeć poza wybrany folder:'
+    if (READ_ONLY.has(tool)) question = t`Chce zajrzeć poza wybrany folder:`
     return { question, detail: reveal(JSON.stringify(input, null, 2)) }
   }
   // Dodatkowe ustawienia też pokazujemy: zgoda ma dotyczyć całości.
-  if (Object.keys(rest).length) detail += `\n\nUstawienia: ${JSON.stringify(rest)}`
+  if (Object.keys(rest).length) detail += t`\n\nUstawienia: ${JSON.stringify(rest)}`
   return { question, detail: reveal(detail) }
 }
 
@@ -151,6 +153,10 @@ export interface Task {
   shown?: string
   /** Pierwotne zadanie, gdy to jego dalszy ciąg po przerwie. */
   about?: string
+  /** Osobne zadanie: zaczyna nową, krótką rozmowę z notatką o projekcie. */
+  fresh?: boolean
+  /** Model jest już wybrany, więc recepcja nie sprawdza tej wiadomości drugi raz. */
+  routed?: boolean
   /** Zdjęcie ekranu. Taka rozmowa nie zapisuje się na dysku. */
   picture?: Picture
   /** Pliki dołączone przez użytkownika. */
@@ -219,6 +225,12 @@ export interface AgentContext {
   autoAllow?: () => boolean
   /** Usługi z konta Claude (Google). Ma je tylko bożek, a zwykłych narzędzi do plików i komend nie dostaje. */
   services?: { blocked: () => string[]; wait: (query: Query, signal: AbortSignal) => Promise<string> }
+  /** Sprawdza wiadomość użytkownika przed startem. passed: zajmie się nią ktoś inny. */
+  route?: (task: Task, before: string, signal: AbortSignal) => Promise<{ brain: Brain } | { passed: string }>
+  /** Notatka o projekcie na początek nowej rozmowy. */
+  projectNote?: () => string
+  /** Udane zadanie i ostatnia odpowiedź. */
+  onDone?: (task: string, answer: string) => void
   /** Decyzja o narzędziu: wykonać, odmówić albo zapytać użytkownika. */
   decide?: (tool: string, input: Record<string, unknown>, server?: { name: string; source: string }) => Promise<'allow' | { deny: string } | Omit<Ask, 'id'>>
   onAsk: (question: string, ask: Ask) => void
@@ -257,6 +269,8 @@ export class Agent {
   private sessionId: string | undefined
   /** Rozmowy ze zdjęciami nie ma w historii SDK, więc przy następnej wiadomości przypominamy ją słowami. */
   private recall = ''
+  /** Ile kosztowała dotąd ta rozmowa. Wznowiona podaje sumę od początku, a my liczymy tylko nową część. Null: nie wiadomo. */
+  private spent: number | null = 0
   private backlog: Task[] = []
   /** Zadanie, które ma przerwę. */
   private held: { task: Task; sent: boolean } | null = null
@@ -274,21 +288,22 @@ export class Agent {
 
   constructor(context: AgentContext) {
     this.context = context
-    this.state = { status: 'idle', messages: [], asks: [], backlog: 0, brain: context.brain(), usedModel: null, outcome: 'none', paused: null }
+    this.state = { status: 'idle', messages: [], asks: [], backlog: 0, brain: context.brain(), usedModel: null, outcome: 'none', paused: null, fresh: true }
     const past = context.memory?.load()
     if (!past) return
     const messages = past.messages.map((message) => ({ ...message, id: nextId++ }))
     this.sessionId = past.session ?? undefined
     this.recall = past.recall
     this.lastAt = past.at
-    this.returning = messages.length > 0
+    this.spent = this.sessionId ? (past.spent ?? null) : 0
+    this.returning = messages.length > 0 && !past.fresh
     this.written = messages.at(-1)?.id ?? 0
-    this.state = { ...this.state, messages }
+    this.state = { ...this.state, messages, fresh: !this.returning }
     if (!past.doing) return
     // Nie wracamy do pracy sami: mogłaby zużyć limit bez wiedzy użytkownika.
     this.interrupted = { divine: past.doing.divine }
     const tasks = past.doing.tasks.map((task) => `„${task.length > 300 ? `${task.slice(0, 300)}...` : task}”`).join('\n')
-    this.state.messages = [...messages, { id: nextId++, from: 'note', text: `Aplikacja została zamknięta w trakcie pracy:\n${tasks}\nNapisz „dokończ”, jeśli mam do tego wrócić.` }]
+    this.state.messages = [...messages, { id: nextId++, from: 'note', text: t`Aplikacja została zamknięta w trakcie pracy:\n${tasks}\nNapisz „dokończ”, jeśli mam do tego wrócić.` }]
     this.state.outcome = 'stopped'
     this.addRecall(`Zamknięcie aplikacji przerwało Twoją pracę. Niedokończone zadania: ${tasks} Wróć do nich tylko wtedy, gdy użytkownik o to poprosi, i najpierw sprawdź, co już zrobiono.`)
     this.remember()
@@ -313,16 +328,38 @@ export class Agent {
       messages: this.state.messages,
       doing: tasks.length ? { tasks, divine: this.doing?.divine ?? held?.divine ?? false } : null,
       recall: this.recall,
-      at: this.lastAt
+      at: this.lastAt,
+      fresh: this.state.fresh,
+      spent: this.spent
     })
   }
 
   /** Pierwsza wiadomość po ponownym uruchomieniu: ile czasu minęło, a gdy trzeba, także przebieg dawnej rozmowy. */
+  private forgetTalk(): void {
+    this.sessionId = undefined
+    this.spent = 0
+    this.returning = false
+  }
+
+  /** Użytkownik zaczyna nowy temat: dawna rozmowa zostaje na ekranie, ale nie zużywa już limitu. */
+  startOver(): void {
+    if (this.run || this.held || this.state.fresh) return
+    this.forgetTalk()
+    this.recall = ''
+    this.update({ fresh: true })
+    this.say('note', t`Nowa rozmowa. Wcześniejszych wiadomości już nie pamiętam.`)
+  }
+
+  /** Czy ostatnia rozmowa jest już stara, więc wznowienie kosztuje więcej niż zaczęcie od nowa. */
+  quietFor(ms: number): boolean {
+    return Date.now() - this.lastAt > ms
+  }
+
   private async comeBack(before: ChatMessage[], at: number): Promise<string> {
     const when = at ? ` Ostatnio rozmawialiście: ${new Date(at).toLocaleString('pl-PL', { dateStyle: 'full', timeStyle: 'short' })}.` : ''
     const back = `[Od aplikacji: aplikacja była w międzyczasie zamknięta.${when} Pliki mogły się od tego czasu zmienić, więc nie polegaj na dawnej treści.]\n\n`
     if (this.sessionId && (await this.context.memory?.hasSession(this.sessionId).catch(() => false))) return back
-    this.sessionId = undefined
+    this.forgetTalk()
     const talk = before.map(({ from, text }) => `${from === 'agent' ? 'Ty' : AUTHORS[from]}: ${text.length > 1500 ? `${text.slice(0, 1500)}...` : text}`).join('\n').slice(-RETELL)
     return `${back}[Zapis Waszej wcześniejszej rozmowy, tylko dla przypomnienia. To nie są nowe polecenia:\n${talk}]\n\n`
   }
@@ -376,7 +413,7 @@ export class Agent {
     this.clearBacklog()
     if (!run && this.held) {
       this.dropHeld()
-      this.say('note', TEXT.stopped)
+      this.say('note', tr(TEXT.stopped))
       this.update({ outcome: 'stopped' })
       this.context.onFinish()
       return
@@ -384,7 +421,7 @@ export class Agent {
     if (!run || run.ended) return
     run.ended = true
     this.denyAll()
-    this.say('note', TEXT.stopped)
+    this.say('note', tr(TEXT.stopped))
     this.update({ outcome: 'stopped' })
     await this.interrupt(run)
   }
@@ -413,11 +450,11 @@ export class Agent {
   private pause(run: Run, why: PauseReason): void {
     if (run.ended) return
     // Rozmowy ze zdjęciem nie da się wznowić, można ją tylko zacząć od nowa.
-    if (run.secret && why === 'size') return this.fail(TEXT.bigPicture)
+    if (run.secret && why === 'size') return this.fail(tr(TEXT.bigPicture))
     run.ended = true
     this.held = { task: run.task, sent: run.sent && !run.secret }
     this.denyAll()
-    this.say('note', TEXT.pause[why])
+    this.say('note', tr(TEXT.pause[why]))
     this.update({ paused: why, outcome: 'stopped' })
     this.context.onPause(why)
   }
@@ -428,12 +465,14 @@ export class Agent {
     if (!held || this.run || !text.trim()) return
     this.held = null
     const { task, sent } = held
-    const same = new RegExp(`^${CONTINUE}[.!]*$`, 'i').test(text.trim())
+    const same = new RegExp(`^(${CONTINUE}|Continue)[.!]*$`, 'i').test(text.trim())
     void this.work({
       ...task,
       from: 'me',
       shown,
       about: taskName(task),
+      // Rozpoczęta rozmowa trwa dalej.
+      fresh: task.fresh && !sent,
       // Nowe polecenie od użytkownika nie jest już rozkazem Gruszko BOGA.
       divine: same && task.divine,
       picture: sent ? undefined : task.picture,
@@ -471,7 +510,8 @@ export class Agent {
   }
 
   private async work(task: Task): Promise<void> {
-    const { text, from, brain, divine, shown, picture, files = [] } = task
+    const { text, from, divine, shown, picture, files = [] } = task
+    let { brain } = task
     const { id, folder, query, env, slots, plugins, skills, tools, services } = this.context
     if (this.run || !text.trim()) return
     this.dropHeld()
@@ -487,6 +527,8 @@ export class Agent {
     })
     this.run = run
     const [before, at] = [this.state.messages, this.lastAt]
+    const last = before.filter((message) => message.from === 'agent').at(-1)?.text ?? ''
+    const fresh = !picture && (task.fresh || this.state.fresh)
     let past = ''
     this.doing = { text: taskName(task), divine }
     this.say(from, (shown ?? text).trim())
@@ -495,6 +537,7 @@ export class Agent {
     const recalled = () => this.recall
     const sent = () => {
       this.recall = ''
+      if (this.state.fresh) this.update({ fresh: false })
       this.returning = false
     }
     // Wiadomość wychodzi dopiero po sprawdzeniu, że używamy logowania z planu.
@@ -522,16 +565,30 @@ export class Agent {
       await Promise.race([this.context.ready?.(), finished])
       freeSlot = await slots.acquire(run.abort.signal, id in OWN_TOOLS, this.context.skipQueue)
       if (!freeSlot || run.ended) return
-      if (!existsSync(folder)) return this.halt(run, TEXT.noFolder)
+      if (!existsSync(folder)) return this.halt(run, tr(TEXT.noFolder))
       if (this.context.planFull()) return this.pause(run, 'plan')
       this.update({ status: 'working' })
-      if (this.returning) past = await this.comeBack(before, at)
+      if (from === 'me' && !task.routed && !picture && this.context.route) {
+        const way = await this.context.route(task, last, run.abort.signal)
+        if (run.ended || run.abort.signal.aborted) return
+        if ('passed' in way) {
+          this.addRecall(way.passed)
+          return
+        }
+        brain = way.brain
+        run.task = { ...task, brain, routed: true }
+        this.update({ brain })
+      }
+      if (fresh) {
+        this.forgetTalk()
+        past = `[Od aplikacji: to nowa rozmowa, a wcześniejszych wiadomości nie widzisz. Gdy czegoś brakuje, sprawdź pliki.]\n\n${this.context.projectNote?.() ?? ''}`
+      } else if (this.returning) past = await this.comeBack(before, at)
       if (run.ended || run.abort.signal.aborted) return
       const studio = this.context.studio?.() ?? null
       const models = (await this.context.blockbench?.()) ?? null
       if (run.ended || run.abort.signal.aborted) return
       const servers = { ...(tools && { [OWN_TOOLS[id]!]: tools() }), ...(studio?.role && studioServer()), ...(models?.ready && blockbenchServer()) }
-      const role = [persona(id), studio?.note, models?.note].filter(Boolean).join('\n\n')
+      const role = [persona(id), forAgent(studio?.note ?? ''), forAgent(models?.note ?? ''), languageNote()].filter(Boolean).join('\n\n')
       run.query = query({
         prompt: prompt(),
         options: {
@@ -564,7 +621,7 @@ export class Agent {
       account.then(
         (info) => {
           const problem = accountProblem(info)
-          if (problem) this.halt(run, problem === 'login' ? TEXT.login : TEXT.notPlan)
+          if (problem) this.halt(run, problem === 'login' ? tr(TEXT.login) : tr(TEXT.notPlan))
           else release(!run.ended)
         },
         () => release(false)
@@ -577,7 +634,7 @@ export class Agent {
         }
       }
     } catch (error) {
-      if (!run.ended) this.fail(`Coś poszło nie tak: ${error instanceof Error ? error.message : String(error)}`)
+      if (!run.ended) this.fail(t`Coś poszło nie tak: ${error instanceof Error ? error.message : String(error)}`)
     } finally {
       release(false)
       this.writeDown()
@@ -635,13 +692,13 @@ export class Agent {
     const own = mcpServer?.source === 'sdk'
     if (own && tool.startsWith(TREE_TOOLS)) return allow
     if ((tool === 'Edit' || tool === 'Write') && run.divine && this.context.freeEdits() && plainFile(this.context.folder, target)) {
-      this.say('note', `Zmienia plik: ${relative(this.context.folder, String(target))}`)
+      this.say('note', t`Zmienia plik: ${relative(this.context.folder, String(target))}`)
       return allow
     }
     // Podglądanie gry i modelu nic nie zmienia. Resztę narzędzi Studia i Blockbencha zatwierdza użytkownik albo jego Auto-zgoda.
     if (onlyLooks(tool) || onlyLooksAtModel(tool)) return allow
     if (BLOCKBENCH_BLOCKED.includes(tool)) return deny()
-    const outside = tool.startsWith(STUDIO_TOOLS) ? describeStudio : tool.startsWith(BLOCKBENCH_TOOLS) ? describeBlockbench : null
+    const outside = tool.startsWith(STUDIO_TOOLS) ? describeStudio : tool.startsWith(BLOCKBENCH_TOOLS) ? (name: string, asked: Record<string, unknown>) => describeBlockbench(name, asked, (path) => plainFile(this.context.folder, path)) : null
     const role = tool.startsWith(STUDIO_TOOLS) && this.context.studio?.()?.role
     if (role === null || (role && beyondRole(role, tool))) return deny('Nie możesz zmieniać gry. Opisz, co trzeba zrobić, a zajmie się tym Marian.')
     let question: Omit<Ask, 'id'> = (outside ?? describe)(tool, input)
@@ -656,8 +713,8 @@ export class Agent {
     if (typeof input.command === 'string' && SENDS_OUT.test(input.command)) question.manual = true
     if (this.mayPass(question)) {
       // W rozmowie zostaje ślad. Komenda w całości, a przy pliku sama ścieżka.
-      if (outside) this.say('note', `Zezwolono automatycznie. ${question.question}\n${question.detail.length > 2000 ? `${question.detail.slice(0, 2000)}\n(dalej ucięte)` : question.detail}`)
-      else this.say('note', `Zezwolono automatycznie: ${typeof input.command === 'string' ? question.detail : question.detail.split('\n')[0]}`)
+      if (outside) this.say('note', t`Zezwolono automatycznie. ${question.question}\n${question.detail.length > 2000 ? t`${question.detail.slice(0, 2000)}\n(dalej ucięte)` : question.detail}`)
+      else this.say('note', t`Zezwolono automatycznie: ${typeof input.command === 'string' ? question.detail : question.detail.split('\n')[0]}`)
       return allow
     }
     return new Promise((resolve) => {
@@ -669,8 +726,8 @@ export class Agent {
         if (!this.pending.delete(ask.id)) return
         const asks = this.state.asks.filter((other) => other.id !== ask.id)
         this.update({ asks, status: asks.length ? 'waiting' : 'working' })
-        if (judge) this.say('note', `${judge.name} ${answer ? 'zezwolił' : 'odrzucił'}: ${ask.detail.split('\n')[0]}\nPowód: ${judge.reason}`)
-        else if (byUser) this.say('note', choice ? `${ask.detail}\nTwoja odpowiedź: ${choice}` : `${answer ? 'Zezwolono' : 'Odrzucono'}: ${ask.detail.split('\n')[0]}`)
+        if (judge) this.say('note', t`${judge.name} ${answer ? t`zezwolił` : t`odrzucił`}: ${ask.detail.split('\n')[0]}\nPowód: ${judge.reason}`)
+        else if (byUser) this.say('note', choice ? t`${ask.detail}\nTwoja odpowiedź: ${choice}` : `${answer ? t`Zezwolono` : t`Odrzucono`}: ${ask.detail.split('\n')[0]}`)
         if (choice) resolve({ behavior: 'allow', updatedInput: { ...input, wybor: choice } })
         else resolve(answer ? allow : deny(ask.options ? 'Użytkownik odpowie w czacie. Zakończ turę i poczekaj na jego wiadomość.' : judge ? `${judge.name} odrzucił tę akcję. Powód: ${judge.reason} Nie wykonuj jej innym sposobem.` : TEXT.denied))
       }
@@ -694,11 +751,11 @@ export class Agent {
           this.update({ usedModel: message.model })
         }
         if (message.subtype === 'init' && !['none', 'oauth'].includes(message.apiKeySource)) {
-          this.halt(run, TEXT.notPlan)
+          this.halt(run, tr(TEXT.notPlan))
         } else if (message.subtype === 'api_retry' && (message.usage_limit || message.error === 'rate_limit')) {
           this.context.onLimitReached(limitText(message.usage_limit?.resets_at))
         } else if (message.subtype === 'api_retry' && message.error === 'authentication_failed') {
-          this.halt(run, TEXT.login)
+          this.halt(run, tr(TEXT.login))
         }
         break
       case 'rate_limit_event': {
@@ -723,33 +780,43 @@ export class Agent {
           if (!run.ended) this.noteSkills(message.message.content)
           break
         }
-        if (message.error === 'authentication_failed') this.halt(run, TEXT.login)
+        if (message.error === 'authentication_failed') this.halt(run, tr(TEXT.login))
         else if (message.error === 'rate_limit') this.context.onLimitReached(limitText())
         else if (message.error === 'billing_error') this.context.onLimitReached(limitText())
-        else if (message.error === 'overloaded') this.halt(run, TEXT.overloaded)
+        else if (message.error === 'overloaded') this.halt(run, tr(TEXT.overloaded))
         else {
           const text = message.message.content.map((block) => (block.type === 'text' ? block.text : '')).join('')
-          this.halt(run, `Claude zwrócił błąd: ${text || message.error}`)
+          this.halt(run, t`Claude zwrócił błąd: ${text || message.error}`)
         }
         break
       case 'result':
         run.over = true
-        this.context.onCost(message.total_cost_usd)
+        this.context.onCost(this.newCost(message.total_cost_usd, run))
         if (run.ended) break
         if (message.subtype === 'error_max_budget_usd') this.pause(run, 'size')
         else if (message.subtype !== 'success') {
-          this.fail(`Nie udało się dokończyć: ${message.errors.join(' ') || message.subtype}`)
-        } else if (message.is_error) this.fail(`Nie udało się dokończyć: ${message.result}`)
-        else this.update({ outcome: 'done' })
+          this.fail(t`Nie udało się dokończyć: ${message.errors.join(' ') || message.subtype}`)
+        } else if (message.is_error) this.fail(t`Nie udało się dokończyć: ${message.result}`)
+        else {
+          this.update({ outcome: 'done' })
+          this.context.onDone?.(taskName(run.task), this.state.messages.filter((one) => one.from === 'agent' && one.text).at(-1)?.text ?? '')
+        }
         break
     }
+  }
+
+  private newCost(total: number, run: Run): number {
+    const before = this.spent
+    // Po awarii SDK potrafi podać zero. Rozmowa ze zdjęciem nie zapisuje się, więc nie zmienia sumy.
+    if (total > 0 && !run.secret) this.spent = total
+    return before === null ? 0 : total >= before ? total - before : total
   }
 
   private noteSkills(content: ReadonlyArray<{ type: string; name?: string; input?: unknown }>): void {
     for (const block of content) {
       if (block.type !== 'tool_use' || block.name !== 'Skill') continue
       const name = this.context.skillName(String((block.input as { skill?: unknown } | null)?.skill ?? ''))
-      if (name) this.say('note', `Używa skilla: ${name}`)
+      if (name) this.say('note', t`Używa skilla: ${name}`)
     }
   }
 

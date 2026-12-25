@@ -15,12 +15,23 @@ import { SIDE, SidePanel } from './Resize'
 import { BlockbenchCheck } from './Blockbench'
 import { StudioKit } from './Studio'
 import { DetachButton, LoginNeeded, TalkAway, talkSpeaker } from './Talk'
+import { Trail } from './Trail'
 import { Visitor } from './Visitor'
 import { grid } from './world/pixel'
 import { useSkin } from './world/skin'
 import { Storm } from './world/storm'
+import { t } from '../../shared/i18n'
+
 
 type Pear = AgentCard & { id: AgentId }
+
+function kept<T>(name: 'rozmowy' | 'bozek'): T | null {
+  try {
+    return JSON.parse(sessionStorage.getItem('szkice') ?? '{}')[name] ?? null
+  } catch {
+    return null
+  }
+}
 
 export function App() {
   const [state, setState] = useState<AppState | null>(null)
@@ -52,7 +63,7 @@ function Screens({ state }: { state: AppState }) {
     [apart]
   )
   const talking = opened && !apart
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [drafts, setDrafts] = useState<Record<string, string>>(() => kept('rozmowy') ?? {})
   // Światełka z poprzedniego ogrodu albo sprzed otwarcia okna już nie lecą.
   const seenGift = useRef(state.gift?.id ?? 0)
   const { gardens, active } = state
@@ -94,7 +105,13 @@ function Screens({ state }: { state: AppState }) {
   // Bożek zagląda na każdy ekran. Kliknięty otwiera rozmowę, a znika razem z nią, gdy wychodzi.
   const [chatting, setChatting] = useState(false)
   const [talk, setTalk] = useState<Talk>(OFFICE_ID)
-  const [notes, setNotes] = useState<Drafts>({ [OFFICE_ID]: '', [GOD_ID]: '' })
+  const [notes, setNotes] = useState<Drafts>(() => kept('bozek') ?? { [OFFICE_ID]: '', [GOD_ID]: '' })
+  // Zmiana języka wczytuje ekran od nowa, a niewysłane wiadomości mają to przetrwać.
+  useEffect(() => {
+    const keep = () => sessionStorage.setItem('szkice', JSON.stringify({ rozmowy: drafts, bozek: notes }))
+    window.addEventListener('pagehide', keep)
+    return () => window.removeEventListener('pagehide', keep)
+  }, [drafts, notes])
   useEffect(() => {
     if (!state.helper || state.office.open || apart) setChatting(false)
   }, [state.helper, state.office.open, apart])
@@ -138,6 +155,7 @@ function Screens({ state }: { state: AppState }) {
       {/* Gdy bożek stoi na pulpicie, to on przynosi wiadomości. */}
       {chatting && <PalChat state={state} talk={talk} setTalk={setTalk} drafts={notes} setDrafts={setNotes} onClose={() => setChatting(false)} />}
       {(!state.helper || state.visiting) && <Toasts notices={state.notices} seen={seen} hide={hide} onOpen={openNotice} />}
+      <Trail here={here} active={active} gardens={gardens} travel={travel} />
       <canvas ref={sky} className="storm" aria-hidden="true" />
       <div ref={view}>
       {screen === 'heaven' ? (
@@ -294,7 +312,7 @@ function Main({ state, extras, guest, selectedId, setSelectedId, open, onClose, 
               <h1 title={garden?.name}>{garden?.name}</h1>
               {eve && !feast && (
                 <button className="pb allow feast-start" onClick={() => party(true)}>
-                  Zacznij Wigilię
+                  {t`Zacznij Wigilię`}
                 </button>
               )}
             </div>
@@ -311,15 +329,15 @@ function Main({ state, extras, guest, selectedId, setSelectedId, open, onClose, 
             <FeastBar feast={feast} onChange={setFeast} onEnd={() => party(false)} />
           ) : (
             !open && (
-              <button className="pb light start" title="Napisz do Jesiona, a on rozdzieli pracę. Możesz też kliknąć gruszkę" onClick={() => setSelectedId(TREE_ID)}>
-                Co robimy?
+              <button className="pb light start" title={t`Napisz do Jesiona, a on rozdzieli pracę. Możesz też kliknąć gruszkę`} onClick={() => setSelectedId(TREE_ID)}>
+                {t`Co robimy?`}
               </button>
             )
           )}
         </footer>
       </main>
 
-      <SidePanel state={state} label="Rozmowa z agentem" open={open}>
+      <SidePanel state={state} label={t`Rozmowa z agentem`} open={open}>
         {state.talk ? (
           <TalkAway who={card.id} />
         ) : (
@@ -331,12 +349,12 @@ function Main({ state, extras, guest, selectedId, setSelectedId, open, onClose, 
           draft={draft}
           setDraft={(text) => setDrafts((all) => ({ ...all, [draftKey]: text }))}
           onSent={(text) => setCommand({ key: Date.now(), text: pear ? `${card.name}: ${text}` : text })}
-          placeholder={pear ? 'Co mam zrobić?' : 'Co robimy?'}
+          placeholder={pear ? t`Co mam zrobić?` : t`Co robimy?`}
           disabled={!state.active}
           tools={
             <div className="chat-tools">
               <DetachButton who={card.id} draft={draft} onDone={() => setDrafts((all) => ({ ...all, [draftKey]: '' }))} />
-              <button className="pb light icon-button" aria-label="Schowaj rozmowę" title="Schowaj rozmowę (Escape)" onClick={onClose}>
+              <button className="pb light icon-button" aria-label={t`Schowaj rozmowę`} title={t`Schowaj rozmowę (Escape)`} onClick={onClose}>
                 <Icon name="close" />
               </button>
             </div>
@@ -360,7 +378,7 @@ function Main({ state, extras, guest, selectedId, setSelectedId, open, onClose, 
 function Waiting({ who, onShow }: { who: AgentCard[]; onShow: (id: SpeakerId) => void }) {
   return who.map((other) => (
     <button key={other.id} className="pb waiting" onClick={() => onShow(other.id)}>
-      {other.name} czeka na Twoją decyzję. Pokaż
+      {other.name} {t`czeka na Twoją decyzję. Pokaż`}
     </button>
   ))
 }
@@ -390,9 +408,9 @@ function Kit({ state, pear, studio, models }: { state: AppState; pear: Pear | un
     </button>
   )
   return (
-    <section className="kit" aria-label="Narzędzia">
+    <section className="kit" aria-label={t`Narzędzia`}>
       <div className="kinds">
-        {tab('skills', `${pear ? 'Skille' : 'Szopa'}: ${count}`)}
+        {tab('skills', `${pear ? t`Skille` : t`Szopa`}: ${count}`)}
         {studio && tab('studio', 'Roblox Studio')}
         {models && tab('models', 'Blockbench')}
       </div>
@@ -407,9 +425,9 @@ function Kit({ state, pear, studio, models }: { state: AppState; pear: Pear | un
 function Shed({ state, pear }: { state: AppState; pear: Pear | undefined }) {
   const owned = pear ? state.owned[pear.id] : []
   const active = pear ? state.skills[pear.id] : []
-  const users = (id: string) => AGENT_IDS.filter((agent) => state.skills[agent].includes(id)).map((agent) => AGENT_NAMES[agent]).join(', ') || 'nikt'
-  const tip = (skill: AppState['library'][number]) => `${skill.about}. Używa: ${users(skill.id)}. Źródło: ${skill.source}`
-  if (!state.library.length) return <p className="hint">Szopa jest pusta. Skille znajdziesz w Galaktyce.</p>
+  const users = (id: string) => AGENT_IDS.filter((agent) => state.skills[agent].includes(id)).map((agent) => AGENT_NAMES[agent]).join(', ') || t`nikt`
+  const tip = (skill: AppState['library'][number]) => t`${skill.about}. Używa: ${users(skill.id)}. Źródło: ${skill.source}`
+  if (!state.library.length) return <p className="hint">{t`Szopa jest pusta. Skille znajdziesz w Galaktyce.`}</p>
   return (
     <div className="crates">
       {[...state.library]

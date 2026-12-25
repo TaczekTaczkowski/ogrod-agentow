@@ -1,11 +1,12 @@
 import { createSdkMcpServer, tool, type McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
+import { forAgent } from '../shared/i18n.ts'
 
 export const HEAVEN = 'niebiosa'
 
 export interface GodActions {
   describe: () => Promise<string>
-  order: (garden: string, task: string) => string
+  order: (garden: string, task: string, hard: boolean) => string
   gitState: (garden: string) => Promise<string>
   diff: (garden: string, file?: string) => Promise<string>
   commit: (garden: string, message: string) => Promise<string>
@@ -33,8 +34,8 @@ export function godTools(actions: GodActions): McpSdkServerConfigWithInstance {
       tool(
         'rozkaz_dla_drzewa',
         'Daje polecenie Jesionowi w wybranym ogrodzie. Jesion rozdzieli je gruszkom. Gdy ogród skończy, dostaniesz wiadomość.',
-        { ogrod, polecenie: z.string().min(3).max(8000).describe('Pełne, samodzielne polecenie po polsku'), wazne },
-        ({ ogrod, polecenie }) => reply(() => actions.order(ogrod, polecenie))
+        { ogrod, polecenie: z.string().min(3).max(8000).describe(forAgent('Pełne, samodzielne polecenie po polsku')), wazne, trudne: z.boolean().describe('true tylko przy wyjątkowo trudnej pracy, jak zagadkowy błąd albo duża przebudowa. Jesion dostanie wtedy mocniejszy model, który szybciej zużywa limit planu') },
+        ({ ogrod, polecenie, trudne }) => reply(() => actions.order(ogrod, polecenie, trudne))
       ),
       tool(
         'zapytaj_uzytkownika',
@@ -50,7 +51,7 @@ export function godTools(actions: GodActions): McpSdkServerConfigWithInstance {
       tool(
         'rozpatrz_zgode',
         'Zezwala na akcję gruszki albo ją odrzuca. Działa tylko w trybie Rozkaz i tylko dla próśb, które dostałeś w wiadomości od aplikacji.',
-        { id: z.string().describe('Identyfikator prośby, np. zgoda-12'), decyzja: z.enum(['zezwol', 'odrzuc']), powod: z.string().min(3).max(300).describe('Jedno krótkie zdanie po polsku') },
+        { id: z.string().describe('Identyfikator prośby, np. zgoda-12'), decyzja: z.enum(['zezwol', 'odrzuc']), powod: z.string().min(3).max(300).describe(forAgent('Jedno krótkie zdanie po polsku')) },
         ({ id, decyzja, powod }) => reply(() => actions.judge(id, decyzja === 'zezwol', powod))
       ),
       tool('git_stan', 'Stan repozytorium ogrodu: gałąź, zmiany, commity, GitHub.', { ogrod }, ({ ogrod }) => reply(() => actions.gitState(ogrod))),
@@ -63,7 +64,7 @@ export function godTools(actions: GodActions): McpSdkServerConfigWithInstance {
       tool(
         'git_commit',
         'Zapisuje wszystkie zmiany w ogrodzie jako commit. Gdy nie ma repozytorium, zakłada je.',
-        { ogrod, opis: z.string().min(3).max(2000).describe('Krótki opis zmian po polsku') },
+        { ogrod, opis: z.string().min(3).max(2000).describe(forAgent('Krótki opis zmian po polsku')) },
         ({ ogrod, opis }) => reply(() => actions.commit(ogrod, opis))
       ),
       tool('git_wyslij', 'Wysyła commity na GitHuba. Gdy brakuje repozytorium, zakłada prywatne. Zawsze pyta użytkownika.', { ogrod }, ({ ogrod }) => reply(() => actions.push(ogrod)))

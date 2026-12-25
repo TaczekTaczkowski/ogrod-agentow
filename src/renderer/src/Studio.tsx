@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { AgentId, StudioJob, StudioStatus } from '../../shared/types'
+import { t } from '../../shared/i18n'
+
 
 const STUDIO_TEXT: Record<StudioStatus['state'], string> = {
-  ready: 'Roblox Studio podłączone',
-  closed: 'Nie widzę projektu w Roblox Studio. Otwórz go, w Asystencie wejdź w „... > Manage MCP Servers” i włącz „Enable Studio as MCP server”.',
-  refused: 'Roblox Studio jest otwarte, ale odrzuca połączenie. Zamknij Studio i tę aplikację, a potem otwórz je jeszcze raz.',
-  missing: 'Nie znalazłem Roblox Studio na tym komputerze.'
+  ready: t`Roblox Studio podłączone`,
+  closed: t`Nie widzę projektu w Roblox Studio. Otwórz go, w Asystencie wejdź w „... > Manage MCP Servers” i włącz „Enable Studio as MCP server”.`,
+  refused: t`Roblox Studio jest otwarte, ale odrzuca połączenie. Zamknij Studio i tę aplikację, a potem otwórz je jeszcze raz.`,
+  missing: t`Nie znalazłem Roblox Studio na tym komputerze.`
 }
 
 /** Stan połączenia w jednej linijce. Szczegóły i przyciski dopiero po kliknięciu. */
@@ -37,15 +39,15 @@ export function StudioCheck({ busy, fold = false }: { busy: boolean; fold?: bool
     <div className="pb studio">
       <p role="status">
         <i className="dot" data-status={ready ? 'working' : 'idle'} aria-hidden="true" />{' '}
-        {checking ? 'Sprawdzam Roblox Studio…' : status ? STUDIO_TEXT[status.state] : busy ? 'Ktoś teraz pracuje w grze.' : ''}
+        {checking ? t`Sprawdzam Roblox Studio…` : status ? STUDIO_TEXT[status.state] : busy ? t`Ktoś teraz pracuje w grze.` : ''}
         {!checking && status?.places.length ? `: ${status.places.join(', ')}` : ''}
       </p>
       <button className="pb light" disabled={checking || busy} onClick={() => void check()}>
-        Sprawdź
+        {t`Sprawdź`}
       </button>
     </div>
   )
-  const short = checking ? 'Sprawdzam Roblox Studio…' : ready ? 'Roblox Studio podłączone' : status ? 'Roblox Studio niepodłączone' : 'Ktoś teraz pracuje w grze'
+  const short = checking ? t`Sprawdzam Roblox Studio…` : ready ? t`Roblox Studio podłączone` : status ? t`Roblox Studio niepodłączone` : t`Ktoś teraz pracuje w grze`
   return fold ? (
     <Fold ready={ready} text={short}>
       {panel}
@@ -56,9 +58,9 @@ export function StudioCheck({ busy, fold = false }: { busy: boolean; fold?: bool
 }
 
 const JOBS: Array<{ id: StudioJob; name: string; title: string }> = [
-  { id: 'rozejrzyj', name: 'Rozejrzyj się', title: 'Marian opisze grę i podpowie następne kroki. Niczego nie zmieni.' },
-  { id: 'przetestuj', name: 'Przetestuj', title: 'Gruszlock uruchomi próbną grę i poszuka błędów.' },
-  { id: 'publikacja', name: 'Przed publikacją', title: 'Gruszlock sprawdzi oszustwa, zapis postępów, cudze modele, płynność i telefon.' }
+  { id: 'rozejrzyj', name: t`Rozejrzyj się`, title: t`Marian opisze grę i podpowie następne kroki. Niczego nie zmieni.` },
+  { id: 'przetestuj', name: t`Przetestuj`, title: t`Gruszlock uruchomi próbną grę i poszuka błędów.` },
+  { id: 'publikacja', name: t`Przed publikacją`, title: t`Gruszlock sprawdzi oszustwa, zapis postępów, cudze modele, płynność i telefon.` }
 ]
 
 /** Skrzynka narzędzi do gry na Roblox. Kopię robi sama aplikacja, bez zużycia limitu. */
@@ -91,11 +93,11 @@ export function StudioKit({ busy, onJob }: { busy: boolean; onJob: (who: AgentId
             {job.name}
           </button>
         ))}
-        <button className="pb light" title="Kopiuje zapisany plik gry do folderu kopie w tym ogrodzie." disabled={copying} onClick={() => void copy(false)}>
-          {copying ? 'Kopiuję…' : 'Kopia gry'}
+        <button className="pb light" title={t`Kopiuje zapisany plik gry do folderu kopie w tym ogrodzie.`} disabled={copying} onClick={() => void copy(false)}>
+          {copying ? t`Kopiuję…` : t`Kopia gry`}
         </button>
         <button className="pb light" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? 'Mniej' : 'Więcej'}
+          {open ? t`Mniej` : t`Więcej`}
         </button>
       </div>
       {note && (
@@ -106,9 +108,9 @@ export function StudioKit({ busy, onJob }: { busy: boolean; onJob: (who: AgentId
       {open && (
         <>
           <StudioCheck busy={busy} />
-          <p className="hint">Kopia bierze plik zapisany na dysku, więc najpierw zapisz grę w Studiu.</p>
+          <p className="hint">{t`Kopia bierze plik zapisany na dysku, więc najpierw zapisz grę w Studiu.`}</p>
           <button className="link" disabled={copying} onClick={() => void copy(true)}>
-            Zrób kopię innego pliku
+            {t`Zrób kopię innego pliku`}
           </button>
         </>
       )}

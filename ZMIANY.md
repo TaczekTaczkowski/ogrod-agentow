@@ -2,6 +2,24 @@
 
 Najnowsze są na górze. Instrukcja obsługi jest w [README.md](README.md).
 
+## 25 grudnia 2026: Mniejsze zużycie limitu, język angielski i karmienie gruszek
+
+Porównanie z commitem `9bd35f5`.
+
+### Nowe funkcje
+
+- **Mniejsze zużycie limitu:** Jesion i Gruszko BÓG pracują na modelu Sonnet, a Opus dostają tylko najtrudniejsze sprawy. Drobne prośby idą prosto do jednej gruszki. Do nowego zadania od Jesiona gruszka dostaje krótką notatkę o projekcie zamiast całej dawnej rozmowy, a Gruszko BÓG po jednej poprawce pyta, czy kontynuować.
+- **Nowa rozmowa:** przycisk pod ostatnią wiadomością zaczyna nowy temat. Dawne wiadomości zostają na ekranie.
+- **Kto ile zużył:** kliknięty pasek limitu pokazuje zużycie każdej postaci z ostatnich 7 dni.
+- **Nagroda po dobrej robocie:** gdy zadanie się uda, nad gruszką pojawia się przycisk **Nakarm**, a nad Jesionem **Podlej**. Gruszki zjadają żelkowe robaki, czyli złapane w kodzie błędy. Paczki grafik mogą podmienić jedzenie i napój. Nagrody nie zużywają limitu planu.
+- **Angielska wersja:** na dole menu są przyciski **Polski** i **English**. Zmieniają teksty we wszystkich oknach, a agenci odpowiadają w wybranym języku. Imiona postaci i dawne wiadomości zostają bez zmian.
+- **Wstecz i Dalej:** dwie strzałki w lewym dolnym rogu wracają do poprzedniego ekranu lub ogrodu. Działają też Alt+← i Alt+→ oraz boczne przyciski myszy.
+
+### Poprawki
+
+- **Zużycie (szacunek)** nie liczy już kilka razy wcześniejszych części tej samej rozmowy.
+- **Auto-zgoda w Blockbenchu** nie zatrzymuje już Pabla przy zapisie modelu, wczytaniu tekstury lub geometrii z folderu projektu i oknie podglądu. Pliki spoza projektu i adresy internetowe nadal wymagają zgody.
+
 ## 25 grudnia 2026: Układ projektów, pliki w rozmowie i Blockbench
 
 Porównanie z commitem `dfd2249`.

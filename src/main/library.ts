@@ -3,6 +3,9 @@ import { dirname, join } from 'node:path'
 import { BUILT_IN } from '../shared/skills.ts'
 import type { Skill } from '../shared/types'
 import { downloadSkill, Friendly } from './github.ts'
+import { t, tr } from '../shared/i18n.ts'
+
+const inLanguage = (skill: Skill): Skill => ({ ...skill, name: tr(skill.name), about: tr(skill.about) })
 
 export interface SavedSkill extends Skill {
   path: string
@@ -38,7 +41,7 @@ export class Library {
 
   get skills(): Skill[] {
     return [
-      ...BUILT_IN.filter((skill) => !this.removed.includes(skill.id)),
+      ...BUILT_IN.filter((skill) => !this.removed.includes(skill.id)).map(inLanguage),
       ...this.added.map(({ id, name, about, source, agent, added }) => ({ id, name, about, source, agent, added }))
     ]
   }
@@ -68,7 +71,7 @@ export class Library {
     const builtIn = this.builtInAt(repo, path)
     if (!builtIn || !this.removed.includes(builtIn.id)) return null
     this.removed = this.removed.filter((id) => id !== builtIn.id)
-    return builtIn
+    return inLanguage(builtIn)
   }
 
   async download(repo: string, path: string): Promise<Omit<SavedSkill, 'agent'>> {
@@ -102,7 +105,7 @@ export class Library {
       renameSync(temporary, target)
     } catch {
       rmSync(temporary, { recursive: true, force: true })
-      throw new Friendly('Nie udało się zapisać skilla na dysku.')
+      throw new Friendly(t`Nie udało się zapisać skilla na dysku.`)
     }
     return { id, name: skill.name, about: skill.about, source: repo, added: true, path, sha: skill.sha }
   }
@@ -120,7 +123,7 @@ export class Library {
   }
 
   private place(id: string): string {
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Friendly('Zła nazwa skilla.')
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Friendly(t`Zła nazwa skilla.`)
     return join(this.folder, 'skills', id)
   }
 }

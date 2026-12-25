@@ -1,3 +1,4 @@
+import { m, type Language } from './i18n.ts'
 import type { Pack, PackList, PackSource } from './packs'
 // Wspólny język procesu głównego i ekranu.
 
@@ -16,6 +17,11 @@ export const GOD_NAME = 'Gruszko BÓG'
 export const OFFICE_ID = 'bozek'
 export const OFFICE_NAME = 'Bożek'
 export type ActorId = SpeakerId | typeof GOD_ID | typeof OFFICE_ID
+
+/** Recepcja na modelu Haiku: rozdziela drobne sprawy i nowe skille. Nie jest postacią, ale też zużywa limit. */
+export const HELPER = 'pomocnik'
+export const SPENDERS = [GOD_ID, OFFICE_ID, TREE_ID, ...AGENT_IDS, HELPER] as const
+export type Spender = (typeof SPENDERS)[number]
 
 /** Usługi Google połączone z kontem Claude. */
 export const GOOGLE_IDS = ['gmail', 'drive', 'calendar'] as const
@@ -92,7 +98,7 @@ export const OLD_NAMES: Record<AgentId, string> = { klapsa: 'Klapsa', lukasowka:
 export const MODELS = ['haiku', 'sonnet', 'opus'] as const
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 export const EFFORT_NAMES: Record<Brain['effort'], string> = {
-  low: 'niski', medium: 'średni', high: 'wysoki', xhigh: 'bardzo wysoki', max: 'maksymalny'
+  low: m`niski`, medium: m`średni`, high: m`wysoki`, xhigh: m`bardzo wysoki`, max: m`maksymalny`
 }
 
 export interface Brain {
@@ -125,7 +131,7 @@ export interface UsageRules {
 export type PauseReason = 'size' | 'plan'
 
 /** To wysyła przycisk po przerwie. */
-export const CONTINUE = 'Kontynuuj'
+export const CONTINUE = m`Kontynuuj`
 
 export interface ChatMessage {
   id: number
@@ -163,6 +169,8 @@ export interface AgentState {
   outcome: 'none' | 'done' | 'stopped' | 'error'
   /** Przerwa, po której o dalszej pracy decyduje użytkownik. */
   paused: PauseReason | null
+  /** Następna wiadomość zacznie nową rozmowę. */
+  fresh: boolean
 }
 
 /** Ogród to jeden projekt: folder i własne rozmowy. */
@@ -348,7 +356,7 @@ export interface AppState {
   planted: boolean
   gift: Gift | null
   /** Szacowane zużycie od startu aplikacji, w dolarach. To nie jest rachunek. */
-  costUsd: number
+  spent: Partial<Record<Spender, number>>
   limits: Limits | null
   limitsStatus: 'loading' | 'ready' | 'unavailable'
   /** Co przeszkadza w pracy: brak logowania albo logowanie bez planu. Sprawdzane zaraz po starcie. */
@@ -442,9 +450,11 @@ export interface Area {
 }
 
 /** Tak zaczyna się w czacie polecenie ze zdjęciem ekranu. */
-export const LOOK = 'Spójrz na ekran: '
+export const LOOK = m`Spójrz na ekran: `
 
 export interface GardenApi {
+  language: Language
+  setLanguage: (language: Language) => Promise<void>
   /** Włączona paczka grafik. Null: domyślny wygląd. */
   currentPack(): Promise<Pack | null>
   onPack(listener: (pack: Pack | null) => void): () => void
@@ -518,6 +528,8 @@ export interface GardenApi {
   /** Zgoda (true albo false) lub numer wybranej odpowiedzi. */
   answer(askId: string, answer: boolean | number): Promise<void>
   stop(who: ActorId): Promise<void>
+  /** Następna wiadomość zacznie nową rozmowę, bez wysyłania całej dawnej. */
+  newTalk(who: ActorId): Promise<void>
   setGodMode(mode: GodMode): Promise<void>
   setAutoAllow(on: boolean): Promise<void>
   setUsage(rules: Partial<UsageRules>): Promise<void>

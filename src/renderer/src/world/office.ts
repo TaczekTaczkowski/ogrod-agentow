@@ -9,6 +9,8 @@ import { gleam, own, sleek, stamp } from './prop'
 import { density } from './skin'
 import { cover, ctxAlpha, Scene } from './space'
 import { drawSquirrel } from './squirrel'
+import { locale, t } from '../../../shared/i18n'
+
 
 const GOLD = ['#7d4c2e', '#f0a52c', '#ffcb47', '#ffe391']
 const PARTY = ['#ff8f70', '#ffcb47', '#a9d65c', '#8fd6f2', '#ffd9bf']
@@ -70,10 +72,10 @@ function hourOf(date: Date): Hour {
 }
 const isXmas = (date: Date) => date.getMonth() === 11 || (date.getMonth() === 0 && date.getDate() <= 6)
 
-const DUCK = ['Kwa!', 'Kwa, kwa.', 'Opowiedz mi o swoim błędzie. Umiem słuchać.', 'Kwa? A włączyłeś i wyłączyłeś?', 'Kwa...', 'Ostrzegam. Jeszcze raz i zawołam mamę.']
-const PATS = ['Hihi, łaskocze!', 'Pracuję! No dobrze, jeszcze raz.', 'Uważaj na aureolę.', 'Boska obsługa, prawda?']
-const EYES = ['WIDZĘ CIĘ.', 'Klikasz, zamiast pracować?', 'Ładny kursor. Sam stworzyłem.']
-const GUESTS = ['Patrz, latająca taczka!', 'Ktoś odleciał na balonie!', 'To nie było UFO. Zapomnij.']
+const DUCK = [t`Kwa!`, t`Kwa, kwa.`, t`Opowiedz mi o swoim błędzie. Umiem słuchać.`, t`Kwa? A włączyłeś i wyłączyłeś?`, t`Kwa...`, t`Ostrzegam. Jeszcze raz i zawołam mamę.`]
+const PATS = [t`Hihi, łaskocze!`, t`Pracuję! No dobrze, jeszcze raz.`, t`Uważaj na aureolę.`, t`Boska obsługa, prawda?`]
+const EYES = [t`WIDZĘ CIĘ.`, t`Klikasz, zamiast pracować?`, t`Ładny kursor. Sam stworzyłem.`]
+const GUESTS = [t`Patrz, latająca taczka!`, t`Ktoś odleciał na balonie!`, t`To nie było UFO. Zapomnij.`]
 const LAST = 2.4
 
 /** Biuro bożka w chmurach: okno, regał, biurko i trzynaście sekretów. */
@@ -143,23 +145,23 @@ export class OfficeScene extends Scene {
     this.began[egg] = now
     const spot = this.spots[egg] ?? { x: this.w / 2 + 40, y: this.h - 58, w: 20, h: 10 }
     let text = ''
-    if (egg === 'zegar') text = `Kuku! Jest ${new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}. Idealna pora na gruszkę.`
+    if (egg === 'zegar') text = t`Kuku! Jest ${new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}. Idealna pora na gruszkę.`
     else if (egg === 'okno') text = GUESTS[(this.guest = (count - 1) % GUESTS.length)]
     else if (egg === 'portret') text = EYES[(count - 1) % EYES.length]
     else if (egg === 'ksiega') {
       this.open = !this.open
-      text = this.open ? 'Tajne przejście! Więc tu wiewiórka chowa oszczędności.' : 'Ciii. Nic tu nie było.'
-    } else if (egg === 'drzewko') text = count % 3 ? 'Mini Jesion daje Ci gruszkę.' : 'Podlewaj mnie czasem.'
+      text = this.open ? t`Tajne przejście! Więc tu wiewiórka chowa oszczędności.` : t`Ciii. Nic tu nie było.`
+    } else if (egg === 'drzewko') text = count % 3 ? t`Mini Jesion daje Ci gruszkę.` : t`Podlewaj mnie czasem.`
     else if (egg === 'lampa') {
       this.dark = !this.dark
-      text = this.dark ? 'Ciemność. Widzę ciemność. I gwiazdy!' : 'I stała się jasność.'
-    } else if (egg === 'poczta') text = 'Poczta lotnicza startuje!'
-    else if (egg === 'kaczka') text = count % 7 ? DUCK[(count % 7) - 1] : 'KWAAA!'
-    else if (egg === 'bozek') text = count % 5 ? PATS[(count % 5) - 1] : 'Karuzelaaa!'
-    else if (egg === 'kubek') text = 'To nie kawa. To sok gruszkowy.'
-    else if (egg === 'guzik') text = 'NIE NACISKAĆ znaczy nie naciskać! No trudno. Dyskoteka!'
-    else if (egg === 'taczka') text = 'To nie ja zjadłam ten załącznik.'
-    else text = 'Grawitacja ma przerwę.'
+      text = this.dark ? t`Ciemność. Widzę ciemność. I gwiazdy!` : t`I stała się jasność.`
+    } else if (egg === 'poczta') text = t`Poczta lotnicza startuje!`
+    else if (egg === 'kaczka') text = count % 7 ? DUCK[(count % 7) - 1] : t`KWAAA!`
+    else if (egg === 'bozek') text = count % 5 ? PATS[(count % 5) - 1] : t`Karuzelaaa!`
+    else if (egg === 'kubek') text = t`To nie kawa. To sok gruszkowy.`
+    else if (egg === 'guzik') text = t`NIE NACISKAĆ znaczy nie naciskać! No trudno. Dyskoteka!`
+    else if (egg === 'taczka') text = t`To nie ja zjadłam ten załącznik.`
+    else text = t`Grawitacja ma przerwę.`
     this.redraw()
     return { egg, text, x: (spot.x + spot.w / 2) * SCALE, y: spot.y * SCALE }
   }

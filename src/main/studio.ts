@@ -3,6 +3,8 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { McpStdioServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentId, Ask, StudioJob, StudioStatus } from '../shared/types.ts'
+import { m, t, tr } from '../shared/i18n.ts'
+
 
 /** Roblox Studio ma wbudowany łącznik dla agentów. Tu ustalamy, co wolno przez niego robić bez pytania. */
 
@@ -34,14 +36,14 @@ export const onlyLooks = (tool: string): boolean => tool.startsWith(STUDIO_TOOLS
 export const beyondRole = (role: StudioRole, tool: string): boolean => role === 'sprawdza' && !onlyLooks(tool) && !PLAYS.has(tool.slice(STUDIO_TOOLS.length))
 
 const QUESTIONS: Record<string, string> = {
-  execute_luau: 'Chce uruchomić kod w Roblox Studio:',
-  multi_edit: 'Chce zmienić skrypt w Roblox Studio:',
-  insert_asset: 'Chce wstawić do gry cudzy model:',
-  start_stop_play: 'Chce włączyć albo zatrzymać próbną grę:',
-  save_place: 'Chce zapisać projekt w Roblox Studio:',
-  open_place: 'Chce otworzyć inny projekt w Roblox Studio:',
-  close_place: 'Chce zamknąć projekt w Roblox Studio:',
-  upload_image: 'Chce wysłać obrazki na Twoje konto Roblox:'
+  execute_luau: m`Chce uruchomić kod w Roblox Studio:`,
+  multi_edit: m`Chce zmienić skrypt w Roblox Studio:`,
+  insert_asset: m`Chce wstawić do gry cudzy model:`,
+  start_stop_play: m`Chce włączyć albo zatrzymać próbną grę:`,
+  save_place: m`Chce zapisać projekt w Roblox Studio:`,
+  open_place: m`Chce otworzyć inny projekt w Roblox Studio:`,
+  close_place: m`Chce zamknąć projekt w Roblox Studio:`,
+  upload_image: m`Chce wysłać obrazki na Twoje konto Roblox:`
 }
 
 /** Parametry narzędzia w całości. Kod jest pokazany tak, jak został napisany, a nie w jednej linii. */
@@ -56,7 +58,7 @@ export const spell = (input: Record<string, unknown>): string =>
 export function describeStudio(tool: string, input: Record<string, unknown>): Omit<Ask, 'id'> {
   const name = tool.slice(STUDIO_TOOLS.length)
   const routine = (WORKS.has(name) || name.startsWith('generate_')) && !(name === 'execute_luau' && LUAU_SENDS.test(JSON.stringify(input)))
-  return { question: QUESTIONS[name] ?? `Chce użyć w Roblox Studio narzędzia ${name}:`, detail: spell(input) || name, ...(routine ? { notForGod: true } : { manual: true }) }
+  return { question: (QUESTIONS[name] && tr(QUESTIONS[name])) ?? t`Chce użyć w Roblox Studio narzędzia ${name}:`, detail: spell(input) || name, ...(routine ? { notForGod: true } : { manual: true }) }
 }
 
 export const STUDIO_NOTE = `Ten ogród to gra na Roblox. Masz połączenie z Roblox Studio, które jest otwarte na komputerze użytkownika.
@@ -80,17 +82,17 @@ export const STUDIO_OTHERS = 'Ten ogród to gra na Roblox. Pliki w folderze to t
 export const JOBS: Record<StudioJob, { who: AgentId; shown: string; text: string }> = {
   rozejrzyj: {
     who: 'klapsa',
-    shown: 'Rozejrzyj się po grze',
+    shown: m`Rozejrzyj się po grze`,
     text: 'Obejrzyj grę otwartą w Roblox Studio. Niczego nie zmieniaj. Sprawdź drzewo obiektów i najważniejsze skrypty, a potem opisz krótko i prostymi słowami: co to za gra, co już działa, z czego się składa i czego brakuje. Na koniec zaproponuj trzy małe następne kroki.'
   },
   przetestuj: {
     who: 'lukasowka',
-    shown: 'Uruchom grę i poszukaj błędów',
+    shown: m`Uruchom grę i poszukaj błędów`,
     text: 'Przetestuj grę otwartą w Roblox Studio. Włącz próbną grę, daj jej chwilę, przeczytaj konsolę i zrób jeden zrzut ekranu. Potem zatrzymaj grę. Wypisz błędy i ostrzeżenia od najważniejszego: w którym są skrypcie, co znaczą i jak je naprawić. Gdy błędów nie ma, powiedz to wprost.'
   },
   publikacja: {
     who: 'lukasowka',
-    shown: 'Sprawdź grę przed publikacją',
+    shown: m`Sprawdź grę przed publikacją`,
     text: `Przejrzyj grę otwartą w Roblox Studio przed publikacją. Tylko czytaj, niczego nie zmieniaj i nie włączaj próbnej gry. Sprawdź:
 1. Oszustwa: czy serwer sprawdza wszystko, co przychodzi przez RemoteEvent i RemoteFunction, i czy gracz nie może sam sobie dać pieniędzy, punktów albo przedmiotów.
 2. Zapis postępów: czy DataStore ma obsługę błędów i czy zapis działa przy wyjściu gracza i zamknięciu serwera.
@@ -137,7 +139,7 @@ export async function studioStatus(): Promise<StudioStatus> {
           } else if (id === 2) {
             // Studio dołącza chwilę po starcie łącznika, więc pusta lista na początku jeszcze nic nie znaczy.
             const { studios } = JSON.parse(result?.content?.[0]?.text ?? '{}') as { studios?: Array<{ name?: unknown }> }
-            const places = (studios ?? []).map(({ name }) => (typeof name === 'string' ? name.slice(0, 80) : 'bez nazwy'))
+            const places = (studios ?? []).map(({ name }) => (typeof name === 'string' ? name.slice(0, 80) : t`bez nazwy`))
             if (!places.length && Date.now() - start < 8000) setTimeout(() => !over && list(), 1500)
             else end({ state: places.length ? 'ready' : refused ? 'refused' : 'closed', places })
           }

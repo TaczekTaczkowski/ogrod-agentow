@@ -8,8 +8,11 @@ import { crestOf } from './world/pear'
 import { layout, PEAR_SCALE, World } from './world/world'
 import { grid, SCALE } from './world/pixel'
 import { skin, useSkin } from './world/skin'
+import { DRINK, EATEN } from './world/treat'
+import { hungry, reward, THANKS } from './Treat'
+import { t } from '../../shared/i18n'
 
-const STATUS = { idle: 'Odpoczywa', queued: 'Czeka w kolejce', waiting: 'Czeka na zgodę' }
+const STATUS = { idle: t`Odpoczywa`, queued: t`Czeka w kolejce`, waiting: t`Czeka na zgodę` }
 const pick = (list: string[]) => list[Math.floor(Math.random() * list.length)]
 
 export interface Command {
@@ -38,7 +41,7 @@ interface Speech {
 
 /** Samo imię. Kropka pojawia się, gdy coś się dzieje, a reszta jest w podpowiedzi. */
 function Tag({ name, agent, working }: { name: string; agent: AgentState; working: string }) {
-  const status = agent.paused ? 'Ma przerwę' : agent.status === 'working' ? working : STATUS[agent.status]
+  const status = agent.paused ? t`Ma przerwę` : agent.status === 'working' ? working : STATUS[agent.status]
   return (
     <span className="pb tag" title={`${name}: ${status}. ${brainNote(agent)}`}>
       <span className="tag-name">
@@ -135,17 +138,45 @@ export function Garden({ state, agents, selected, theme, command, gift, feast, o
     const old = before.current
     before.current = state
     if (old === state || old.active !== state.active) return
-    if (state.planted && !old.planted) return shout('pestka', 'PUF!')
+    if (state.planted && !old.planted) return shout('pestka', t`PUF!`)
     for (const id of Object.keys(state.agents) as SpeakerId[]) {
       const { status, outcome } = state.agents[id]
       if (status !== 'idle' || old.agents[id].status === 'idle') continue
-      if (outcome === 'done') shout(id, 'GOTOWE!')
-      else if (outcome === 'error') shout(id, 'UPS!')
+      if (outcome === 'done') shout(id, t`GOTOWE!`)
+      else if (outcome === 'error') shout(id, t`UPS!`)
     }
   }, [state])
 
-  // Dymek dotyczy ogrodu, w którym powstał.
-  useEffect(() => setSpeech(null), [state.active])
+  // Dymek i nagroda dotyczą ogrodu, w którym powstały.
+  const meals = useRef<Array<ReturnType<typeof setTimeout>>>([])
+  useEffect(() => {
+    setSpeech(null)
+    return () => {
+      meals.current.forEach(clearTimeout)
+      meals.current = []
+      worldRef.current?.full()
+    }
+  }, [state.active])
+
+  const [, setMeals] = useState(0)
+  function feed(who: SpeakerId) {
+    reward(state, who)
+    setMeals((count) => count + 1)
+    setSpeech((now) => (now?.who === who ? null : now))
+    worldRef.current?.feed(who)
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const wait = calm ? 2 : who === TREE_ID ? DRINK : EATEN
+    meals.current.push(
+      setTimeout(() => {
+        if (calm) worldRef.current?.full(who)
+        // Kto w międzyczasie dostał nowe zadanie, ten już nie je.
+        if (before.current.agents[who].status !== 'idle') return
+        if (who !== TREE_ID) shout(who, t`MNIAM!`)
+        worldRef.current?.speak(who, 2)
+        setSpeech({ who, text: THANKS[who] })
+      }, wait * 1000)
+    )
+  }
 
   useEffect(() => {
     if (!command) return
@@ -179,14 +210,14 @@ export function Garden({ state, agents, selected, theme, command, gift, feast, o
   function dragEnd(id: AgentId) {
     if (!dragRef.current?.moved) return
     const fall = worldRef.current?.drop(id)
-    if (fall) setTimeout(() => shout(id, 'BĘC!'), fall * 1000)
+    if (fall) setTimeout(() => shout(id, t`BĘC!`), fall * 1000)
   }
 
   function click(agent: Props['agents'][number]) {
     const dragged = dragRef.current?.moved
     dragRef.current = null
     if (!dragged) onSelect(agent.id)
-    if (dragged) setSpeech({ who: agent.id, text: 'Hej! Postaw mnie na ziemi!' })
+    if (dragged) setSpeech({ who: agent.id, text: t`Hej! Postaw mnie na ziemi!` })
     else {
       worldRef.current?.poke(agent.id)
       setSpeech({ who: agent.id, text: atTable.includes(agent.id) ? chatter(agent.id) : pick(agent.quips) })
@@ -224,18 +255,18 @@ export function Garden({ state, agents, selected, theme, command, gift, feast, o
         {feast && (
           <button
             className="feast-table"
-            aria-label="Stół z potrawami"
-            title="Co jest na stole?"
+            aria-label={t`Stół z potrawami`}
+            title={t`Co jest na stole?`}
             style={{ left: grid(size.width / 2), top: grid(size.height - 44 * SCALE) }}
             onClick={() => {
-              setSpeech({ who: 'gosc', text: `Potrawa ${dish.current + 1} z 12: ${DISHES[dish.current]}` })
+              setSpeech({ who: 'gosc', text: t`Potrawa ${dish.current + 1} z 12: ${DISHES[dish.current]}` })
               dish.current = (dish.current + 1) % DISHES.length
             }}
           />
         )}
         {feast && (
           <span className="pb feast-seat" style={{ left: grid((chairs.gosc.x + 24.4) * SCALE), top: grid(chairs.gosc.y * SCALE + 26) }}>
-            Twoje miejsce
+            {t`Twoje miejsce`}
           </span>
         )}
         {agents.map((agent) => {
@@ -274,6 +305,20 @@ export function Garden({ state, agents, selected, theme, command, gift, feast, o
             {boom.text}
           </b>
         )}
+        {!feast &&
+          hungry(state, agents.map((agent) => agent.id))
+            .filter((who) => who !== speech?.who)
+            .map((who) => (
+              <button
+                key={who}
+                className="pb allow treat"
+                aria-label={who === TREE_ID ? t`Podlej: ${JESION.name}` : t`Nakarm: ${agents.find((agent) => agent.id === who)!.name}`}
+                style={who === TREE_ID ? { ...bubbleAt(who), bottom: size.height - (spots.jesion.y - 57) * SCALE } : bubbleAt(who)}
+                onClick={() => feed(who)}
+              >
+                {who === TREE_ID ? t`Podlej` : t`Nakarm`}
+              </button>
+            ))}
         {speech && (
           <div className={`speech ${speech.command ? 'speech-command' : ''}`} style={bubbleAt(speech.who)} role="status">
             <span className="pb">{speech.text}</span>

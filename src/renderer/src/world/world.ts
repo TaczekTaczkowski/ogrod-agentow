@@ -4,6 +4,7 @@ import { Backdrop, WINTER } from './backdrop'
 import { cartArt, drawCart } from './cart'
 import { drawBox, drawChair, drawDusk, drawGift, drawHat, drawLights, drawSnow, drawTable, drawWafer, edgeOf, seats } from './feast'
 import { gleam, prop, sleek } from './prop'
+import { bite, crumbs, DRINK, drawBite, drawWatering, glowOf, MEAL, waterColors } from './treat'
 import { emote, RESTS, WORK, type Emit, type Particle } from './jobs'
 import { crestOf, drawPear, warmPear, type Pose } from './pear'
 import { density, fluid, onSkin, skin } from './skin'
@@ -48,6 +49,8 @@ interface Actor {
   vy: number
   /** Droga do wigilijnego stołu: 0 w ogrodzie, 1 na krześle. */
   seat: number
+  /** Od kiedy je nagrodę. Null: nie je. */
+  meal: number | null
   /** Gdzie i jak stoi teraz. Goni pozę, więc między zajęciami nic nie przeskakuje. */
   now: { x: number; y: number; cart: number; bob: number; look: number }
 }
@@ -108,6 +111,8 @@ export class World {
   private nextMood = 6
   private feast = false
   private cheer: { kind: Cheer; since: number } | null = null
+  /** Od kiedy Jesion jest podlewany. */
+  private drink: number | null = null
   private speaker: { who: SpeakerId; until: number } | null = null
   private frame = 0
   private last = 0
@@ -143,7 +148,7 @@ export class World {
     AGENT_IDS.forEach((id, i) =>
       this.actors.set(id, {
         id, status: 'idle', mode: 'idle', since: 0, action: 'none', actionSince: 0,
-        nextAction: 2 + i * 1.7, poked: -9, held: false, dx: 0, dy: 0, vy: 0, seat: 0,
+        nextAction: 2 + i * 1.7, poked: -9, held: false, dx: 0, dy: 0, vy: 0, seat: 0, meal: null,
         now: { x: 0, y: 0, cart: 0, bob: 0, look: 0 }
       })
     )
@@ -223,6 +228,25 @@ export class World {
     return fall
   }
 
+  /** Nagroda: gruszka je, a Jesion pije. Bez animacji pokazuje jeden obrazek, aż do full(). */
+  feed(who: SpeakerId): void {
+    if (who === 'jesion') {
+      this.drink = this.now()
+      this.jesion('laugh', DRINK)
+    } else {
+      const actor = this.actors.get(who)
+      if (actor) actor.meal = this.now()
+    }
+    this.redraw()
+  }
+
+  /** Koniec nagrody. */
+  full(who?: SpeakerId): void {
+    if (!who || who === 'jesion') this.drink = null
+    for (const actor of this.actors.values()) if (!who || actor.id === who) actor.meal = null
+    this.redraw()
+  }
+
   /** Światełko leci od Jesiona do gruszki. */
   gift(id: AgentId): void {
     if (!this.still) this.flights.push({ id, since: this.now() })
@@ -286,6 +310,7 @@ export class World {
   }
 
   private enter(actor: Actor, mode: Actor['mode']): void {
+    if (mode !== 'idle' && mode !== 'rest') actor.meal = null
     actor.mode = mode
     actor.since = this.now()
     actor.action = 'none'
@@ -395,7 +420,8 @@ export class World {
       lookX: reach(this.pointer.x - tree.x, 60),
       lookY: reach(this.pointer.y - (tree.y - 36), 60),
       still: this.still,
-      snow: this.feast
+      snow: this.feast,
+      glow: this.drink === null ? null : glowOf(this.still ? 2.6 : t - this.drink)
     })
     if (this.feast) drawLights(ctx, tree.x, tree.y, t)
 
@@ -437,6 +463,7 @@ export class World {
       })
       for (const actor of order) if (lifted(actor)) this.drawActor(actor, t)
     }
+    this.drawDrink(tree, t)
     this.drawFlights(t)
     for (const p of this.particles) {
       top.fillStyle = tint(p.color)
@@ -481,6 +508,19 @@ export class World {
       const bounce = fall < 1 ? (1 - fall * fall) * tall : Math.abs(Math.sin((age - 0.55) * 6)) * Math.max(0, 6 - (age - 0.55) * 6)
       const shake = age > OPEN - 0.6 ? Math.sin(t * 50) * 0.6 : 0
       drawBox(ctx, actor.id, x + shake, tall - 21 - bounce)
+    })
+  }
+
+  private drawDrink(tree: Spot, t: number): void {
+    if (this.drink === null) return
+    const age = this.still ? 2.6 : t - this.drink
+    if (age > DRINK) {
+      this.drink = null
+      return
+    }
+    this.onTop((ctx) => {
+      const splash = drawWatering(ctx, tree.x, tree.y, age, t)
+      if (splash && Math.random() < this.step * 30) this.emit({ x: splash.x + (Math.random() - 0.5) * 6, y: splash.y, vx: (Math.random() - 0.5) * 34, vy: -22 - Math.random() * 14, gravity: 110, life: 0.5, size: 2, color: waterColors()[Math.random() < 0.5 ? 0 : 1] })
     })
   }
 
@@ -642,7 +682,28 @@ export class World {
       y -= table.up
       hatted = table.front
     } else if (actor.seat) walk(12)
-    else switch (actor.mode) {
+    else if (actor.meal !== null) {
+      const eaten = this.still ? 0.7 : t - actor.meal
+      const { index, at, chews, joy } = bite(eaten)
+      pose.look = 0
+      if (eaten > MEAL) actor.meal = null
+      else if (joy) {
+        y -= Math.abs(Math.sin(eaten * 6)) * 6
+        pose.eyes = 'happy'
+        over = () => emote(ctx, '♥', x + 14, crown - 4)
+      } else if (chews) {
+        pose.eyes = 'happy'
+        pose.mouth = Math.sin(t * 24) > 0 ? 'open' : 'smile'
+        pose.bob = 0.6 + Math.sin(t * 24) * 0.8
+        const colors = crumbs(index)
+        emit({ x: x + 22 + (Math.random() - 0.5) * 8, y: y + 27, vx: (Math.random() - 0.5) * 30, vy: -12, gravity: 90, life: 0.6, size: 1.5, color: colors[Math.random() < 0.5 ? 0 : 1] })
+      } else {
+        pose.eyes = 'wide'
+        pose.mouth = 'open'
+        pose.gaze = [0, -1]
+        over = () => drawBite(ctx, index, at, x + 22, y + (sleek(ctx) ? 29 : 27) + (pose.bob ?? 0), t)
+      }
+    } else switch (actor.mode) {
       case 'working': {
         const cycle = age % (HAUL + CRAFT)
         if (cycle < HAUL) {
