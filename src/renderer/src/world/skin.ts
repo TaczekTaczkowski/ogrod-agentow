@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { baseOf, PACK_IMAGES, type Pack } from '../../../shared/packs'
+import { PACK_IMAGES, type Pack } from '../../../shared/packs'
 import { dress, sew } from './dress'
 
 /** Założona paczka grafik. Null: wszystko rysuje kod w domyślnych kolorach. */
@@ -64,8 +64,7 @@ export async function wear(pack: Pack | null): Promise<void> {
       try {
         const image = await decode(bytes!)
         const spec = SPECS.get(path)!
-        const [w, h] = baseOf(spec, image.width, image.height) ?? [spec.width, spec.height]
-        sizes.set(image, { w: w / spec.res, h: h / spec.res })
+        sizes.set(image, { w: spec.width / spec.res, h: spec.height / spec.res })
         images[path] = image
       } catch (error) {
         console.error('Obrazek z paczki:', path, error)
@@ -81,7 +80,7 @@ export async function wear(pack: Pack | null): Promise<void> {
   const outfit = await sew(pack).catch((error: unknown) => (console.error('Okienka z paczki:', error), null))
   if (turn !== latest) return // w międzyczasie przyszła nowsza paczka
   worn = pack && { ...pack, images, background }
-  dense = Object.entries(images).some(([path, image]) => image!.width > sizes.get(image!)!.w * SPECS.get(path)!.res)
+  dense = Object.entries(images).some(([path, image]) => image!.width > SPECS.get(path)!.width)
   dress(outfit)
   epoch++
   forget()

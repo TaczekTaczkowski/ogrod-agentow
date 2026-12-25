@@ -1,24 +1,21 @@
 import { AGENT_IDS, type AgentId, type AgentState, type SpeakerId } from '../../../shared/types'
 import { drawAsh, type AshMood } from './ash'
 import { Backdrop, WINTER } from './backdrop'
-import { cartFrame, drawCart, wheelJobs } from './cart'
+import { cartArt, drawCart } from './cart'
 import { drawBox, drawChair, drawDusk, drawGift, drawHat, drawLights, drawSnow, drawTable, drawWafer, edgeOf, seats } from './feast'
 import { gleam, prop, sleek } from './prop'
 import { emote, RESTS, WORK, type Emit, type Particle } from './jobs'
-import { heroic, heroJobs } from './hero'
-import { drawPear, frameOf, type Pose } from './pear'
+import { crestOf, drawPear, warmPear, type Pose } from './pear'
 import { density, fluid, onSkin, skin } from './skin'
 import { SILLY, SILLY_KINDS, type Silly, type Trick } from './silly'
 import { drawSquirrel, squirrelAt } from './squirrel'
 import { box, disc, due, FINE, fit, glide, layer, moved, pen, PX, RES, SCALE, snap, softShadow, tint, turned, type Ctx } from './pixel'
 
 const SPRITE_W = 68
-/** Gruszka razem z taczką, w jednostkach sceny. */
-const TOTAL = 96
 /** Jednostka postaci to 0,8 jednostki sceny, a piksel jest wszędzie ten sam. */
 export const PEAR_SCALE = FINE / RES
 /** Warstwa jednej gruszki: zapas z każdej strony na narzędzia, dymki i zwisające nogi. */
-const REACH = { left: 60, top: 100, width: 230, height: 170 }
+const REACH = { left: 60, top: 60, width: 200, height: 130 }
 /** Najmniejsza wysokość sceny w pikselach ekranu. */
 export const MIN_HEIGHT = 760
 /** Sześć pełnych podskoków, więc kończy na ziemi. */
@@ -70,26 +67,17 @@ export interface Spot {
 export function layout(width: number, height: number): Record<SpeakerId, Spot> {
   const w = width / SCALE
   const h = Math.max(height, MIN_HEIGHT) / SCALE
-  // Z prawej strony każda gruszka ma swoją taczkę
-  const at = (fraction: number) => snap(Math.min(Math.max(w * fraction - SPRITE_W / 2, -4), w - TOTAL))
-  const spread = Math.min(1, 320 / w) // na szerokim ekranie postacie trzymają się środka
+  const at = (fraction: number) => snap(Math.min(Math.max(w * fraction - SPRITE_W / 2, 0), w - SPRITE_W - 2))
+  const spread = Math.min(1, 270 / w) // na szerokim ekranie postacie trzymają się środka
   const side = (fraction: number) => at(0.5 + (fraction - 0.5) * spread)
   return {
-    klapsa: { x: side(w < 300 ? 0.19 : 0.225), y: h - 118 },
-    lukasowka: { x: side(0.695), y: h - 118 },
-    faworytka: { x: side(0.12), y: h - 73 },
-    konferencja: { x: side(0.83), y: h - 73 },
-    pestka: { x: side(0.45), y: h - 71 },
+    klapsa: { x: side(0.235), y: h - 118 },
+    lukasowka: { x: side(0.775), y: h - 118 },
+    faworytka: { x: side(0.145), y: h - 73 },
+    konferencja: { x: side(0.85), y: h - 73 },
+    pestka: { x: side(0.5), y: h - 71 },
     jesion: { x: snap(w / 2), y: h - 78 }
   }
-}
-
-/** Pole gruszki z taczką, w jednostkach sceny od jej miejsca. */
-export function area(id: AgentId): { left: number; top: number; width: number; crest: number } {
-  const { crest, wide, cart } = frameOf(id)
-  const x = (units: number) => SPRITE_W / 2 + (units - SPRITE_W / 2) * PEAR_SCALE
-  const left = x(22 - wide)
-  return { left, top: -crest * PEAR_SCALE, width: x(cart + cartFrame(id).right) - left, crest: crest * PEAR_SCALE }
 }
 
 export class World {
@@ -140,10 +128,10 @@ export class World {
     this.prepare()
   }
 
-  /** Rysuje pozy zawczasu, w wolnych chwilach, żeby pierwszy ruch się nie zacinał. */
+  /** Rysuje gruszki i taczki zawczasu, w wolnych chwilach, żeby animacja się nie zacinała. */
   private prepare(): void {
     cancelIdleCallback(this.idle)
-    const jobs = [...AGENT_IDS.flatMap((id) => heroJobs(id, this.feast)), ...wheelJobs()]
+    const jobs = AGENT_IDS.flatMap((id) => [() => warmPear(id), () => void cartArt(id)])
     const next = () => {
       jobs.shift()?.()
       if (jobs.length && !this.stopped) this.idle = requestIdleCallback(next)
@@ -251,7 +239,6 @@ export class World {
   party(on: boolean): void {
     if (on === this.feast) return
     this.feast = on
-    this.prepare()
     this.cheer = null
     this.backdrop = null
     this.redraw()
@@ -557,7 +544,7 @@ export class World {
     if (!inCart && only !== 'pear') this.stamp(base, 0, 0, cart)
     if (only === 'cart') return
     // Cień zostaje na ziemi, a gruszka może wisieć w powietrzu
-    this.stamp(home, actor.dx, Math.max(0, actor.dy), (ctx) => inCart || moved(ctx, home.x + 21.5 + actor.now.x, 0, () => this.shadow(ctx, 0, home.y + 38, (actor.dy < -4 ? 8 : 12) + frameOf(actor.id).wide - 12.5)))
+    this.stamp(home, actor.dx, Math.max(0, actor.dy), (ctx) => inCart || moved(ctx, home.x + 21 + actor.now.x, 0, () => this.shadow(ctx, 0, home.y + 38, actor.dy < -4 ? 8 : 12)))
     this.stamp(home, actor.dx, actor.dy, pear)
     if (inCart) this.stamp(home, 0, 0, cart)
   }
@@ -575,39 +562,34 @@ export class World {
     const kind = this.cheer?.kind
     const talks = this.speaker?.who === id && t < this.speaker.until
     const home = this.spot(id)
-    const { crest, hand } = frameOf(id)
-    // Bohaterowie mają świąteczne nakrycia głowy na sobie, a starsze paczki dostają czapkę z wierzchu.
-    const own = heroic(id)
-    pose.festive = true
     pose.left = pose.right = 0
     pose.bob = 0.5 + Math.sin(t * 1.9 + i) * 0.5
     pose.eyes = (t + i * 1.3) % 6 < 1.6 ? 'happy' : pose.eyes
+    pose.festive = true
     if (talks) pose.mouth = Math.sin(t * 13) > 0 ? 'open' : 'smile'
     let up = 0
     let extra: ((ctx: Ctx, x: number, y: number) => void) | null = null
     if (kind === 'thanks' && age < 3.2) {
       up = Math.abs(Math.sin(age * 6 + i)) * 7
-      Object.assign(pose, { eyes: 'happy', mouth: 'open', hands: 'up' })
+      Object.assign(pose, { eyes: 'happy', mouth: 'open' })
       if (Math.random() < 0.25) emit({ x: home.x + 12 + Math.random() * 20, y: home.y + 2, vx: (Math.random() - 0.5) * 14, vy: -20, gravity: 6, life: 1.2, color: '#ff6b8b', size: 2 })
-      extra = (ctx, x, y) => emote(ctx, '♥', x + 17, y - 6 - crest)
+      extra = (ctx, x, y) => emote(ctx, '♥', x + 17, y - 6)
     } else if (kind === 'wafer' && age < 9) {
       pose.eyes = 'happy'
-      pose.hands = 'work'
-      extra = (ctx, x, y) => drawWafer(ctx, x + hand[0] - 6, y + hand[1] - 6 + Math.sin(t * 2 + i))
+      extra = (ctx, x, y) => drawWafer(ctx, x + 31, y + 21 + Math.sin(t * 2 + i))
     } else if (kind === 'gifts') {
       const open = age - i * DROP - OPEN
       if (open < 0) Object.assign(pose, { eyes: 'wide', mouth: 'open' })
       else if (open < 12) {
-        pose.hands = 'up'
         up = open < 1.5 ? Math.abs(Math.sin(open * 6)) * 6 : 0
         pose.eyes = 'happy'
-        extra = (ctx, x, y) => drawGift(ctx, id, x + 22, y - 11 - crest + Math.sin(t * 2.4 + i) * 1.5)
+        extra = (ctx, x, y) => drawGift(ctx, id, x + 22, y - 11 + Math.sin(t * 2.4 + i) * 1.5)
       }
     }
     return {
       up,
       front: (ctx, x, y) => {
-        if (!own) moved(ctx, x, y + (pose.bob ?? 0), () => drawHat(ctx, 0, 0))
+        moved(ctx, x, y + (pose.bob ?? 0), () => drawHat(ctx, 0, 0))
         extra?.(ctx, x, y)
       }
     }
@@ -621,15 +603,13 @@ export class World {
     const foot = home.y + 38
     let x = home.x
     let y = home.y
-    const frame = frameOf(id)
-    const barrow = cartFrame(id)
-    const crown = home.y - frame.crest
-    let cart = base.x + frame.cart
+    let cart = base.x + 38
     let cartBob = 0
-    const pose: Pose = { hands: 'rest' }
+    const pose: Pose = {}
+    const crown = home.y - crestOf(id)
     let over: (() => void) | null = null
     let trick: Trick = {}
-    const hand = () => ({ x: x + frame.hand[0], y: y + frame.hand[1] + snap(pose.bob ?? 0) })
+    const hand = () => ({ x: x + 37, y: y + 27 + snap(pose.bob ?? 0) })
     const walk = (speed: number) => {
       const stride = Math.sin(t * speed)
       pose.left = Math.max(0, stride) * 2.4
@@ -650,7 +630,6 @@ export class World {
       const [left, right] = ROOM[id]
       x -= left * part
       cart += right * part
-      pose.hands = open < 1 ? 'rest' : 'work'
       if (open < 1) return walk(12)
       pose.look = 1
       pose.bob = 0.5 + Math.sin(t * 8) * 0.5
@@ -672,9 +651,8 @@ export class World {
           x += shift
           cart += shift
           walk(13)
-          pose.hands = 'push'
           cartBob = -0.5 - Math.sin(t * 13) * 0.5
-          if (Math.random() < 0.3) emit({ x: cart + barrow.wheel.x - 2, y: foot - 1, vx: -8, vy: -6, color: '#e9dcc0', life: 0.5 })
+          if (Math.random() < 0.3) emit({ x: cart + 22, y: foot - 1, vx: -8, vy: -6, color: '#e9dcc0', life: 0.5 })
         } else {
           craft(cycle - HAUL, CRAFT, Math.floor(age / (HAUL + CRAFT)))
         }
@@ -685,7 +663,6 @@ export class World {
         y -= jump
         pose.eyes = 'wide'
         pose.mouth = 'open'
-        pose.hands = 'up'
         over = () => emote(ctx, '!', x + 14, crown + (Math.sin(t * 6) > 0 ? 0 : -1))
         break
       }
@@ -698,7 +675,6 @@ export class World {
         y -= Math.abs(Math.sin(age * 6)) * 9
         pose.eyes = 'happy'
         pose.mouth = 'open'
-        pose.hands = 'up'
         pose.flip = Math.floor(age * 2) % 2 === 1
         const colors = ['#ffd257', '#e8476a', '#57aee0', '#76bd4a', '#ff8f70']
         if (Math.random() < 0.7) {
@@ -711,22 +687,19 @@ export class World {
         pose.bob = 4
         pose.eyes = id === 'klapsa' || id === 'pestka' ? 'closed' : id === 'faworytka' ? 'happy' : pose.eyes
         if (id === 'klapsa') pose.bob = 4.5 + Math.sin(t * 1.4) * 0.5
-        // Herbatka, kwiatek i książka są w dłoni, a drzemka i motyl nad głową
-        if (id !== 'klapsa' && id !== 'pestka') pose.hands = 'work'
-        over = () => RESTS[id]({ ctx, x: x + 30, foot: foot - frame.crest, hand: hand(), t, emit })
+        over = () => RESTS[id]({ ctx, x: x + 30, foot, hand: hand(), t, emit })
         break
       case 'sad':
         pose.bob = 4
         pose.mouth = 'sad'
         over = () => {
-          const sky = crown
           // Własna chmurka deszczowa
-          if (sleek(ctx)) for (const [dx, dy, r] of [[14, 0, 7], [20, -3, 9], [27, -2, 9], [32, 1, 6]]) gleam(ctx, '58, 62, 68', x + dx, sky - 3 + dy + Math.sin(t + dx) * 0.6, r, r * 0.7, 'source-over')
+          if (sleek(ctx)) for (const [dx, dy, r] of [[14, 0, 7], [20, -3, 9], [27, -2, 9], [32, 1, 6]]) gleam(ctx, '58, 62, 68', x + dx, home.y - 3 + dy + Math.sin(t + dx) * 0.6, r, r * 0.7, 'source-over')
           else {
-            disc(ctx, '#a89a88', x + 18, sky - 2, 7, 4)
-            disc(ctx, '#d9cdbb', x + 26, sky - 3, 8, 5)
+            disc(ctx, '#a89a88', x + 18, home.y - 2, 7, 4)
+            disc(ctx, '#d9cdbb', x + 26, home.y - 3, 8, 5)
           }
-          for (let i = 0; i < 6; i++) box(ctx, '#8fd0ff', x + 13 + i * 3, sky + 3 + ((t * 26 + i * 7) % 14), 1, 2)
+          for (let i = 0; i < 6; i++) box(ctx, '#8fd0ff', x + 13 + i * 3, home.y + 3 + ((t * 26 + i * 7) % 14), 1, 2)
         }
         break
       case 'sprout': {
@@ -738,23 +711,21 @@ export class World {
           pear: () => {
             ctx.save()
             ctx.beginPath()
-            ctx.rect(home.x - 30, crown - 14, 130, 52 + frame.crest)
+            ctx.rect(home.x - 10, home.y - 14, 90, 52)
             ctx.clip()
-            drawPear(ctx, id, home.x + Math.sin(t * 26) * (1 - grown), home.y + (1 - grown) ** 2 * (38 + frame.crest), { eyes: grown < 1 ? 'closed' : 'wide' })
+            drawPear(ctx, id, home.x + Math.sin(t * 26) * (1 - grown), home.y + (1 - grown) ** 2 * 38, { eyes: grown < 1 ? 'closed' : 'wide' })
             ctx.restore()
-            if (!prop(ctx, 'ziemia', home.x + 21, foot - 1, { px: 12, py: 5, kx: 1.25, ky: 0.8 })) disc(ctx, '#6b432b', home.x + 22, foot - 1, frame.wide + 2, 3)
+            if (!prop(ctx, 'ziemia', home.x + 21, foot - 1, { px: 12, py: 5, kx: 1.25, ky: 0.8 })) disc(ctx, '#6b432b', home.x + 21, foot - 1, 14, 3)
           }
         }
       }
       case 'idle': {
         const since = t - actor.actionSince
-        pose.hands = 'tools'
         const silly = actor.action in SILLY ? SILLY[actor.action as Silly] : null
         if (silly) {
           // Gdy ktoś ją głaszcze albo podnosi, przerywa wygłup.
           if (since < silly.length && !actor.held && !actor.dx && !actor.dy && t - actor.poked > 0.9) {
-            pose.hands = 'rest'
-            trick = silly.play({ ctx, mid: x + 22, foot, frame, tub: frame.cart + barrow.mid - 22, at: since, rest: silly.length - since, t, pose, emit })
+            trick = silly.play({ ctx, mid: x + 22, foot, crest: crestOf(id), at: since, rest: silly.length - since, t, pose, emit })
             x += trick.dx ?? 0
             y -= trick.up ?? 0
             over = trick.front ?? null
@@ -776,8 +747,7 @@ export class World {
           over = () => emote(ctx, since < 1.8 ? '…' : id.length % 2 ? '♥' : '?', x + 14, crown + 3)
         } else if (actor.action === 'doze' && since < 6) {
           pose.eyes = 'closed'
-          pose.hands = 'rest'
-          over = () => RESTS.klapsa({ ctx, x: x + 30, foot: foot - frame.crest, hand: hand(), t, emit })
+          over = () => RESTS.klapsa({ ctx, x: x + 30, foot, hand: hand(), t, emit })
         }
       }
     }
@@ -785,7 +755,6 @@ export class World {
     const pokedFor = t - actor.poked
     if (pokedFor < 0.9 && !this.still) {
       y -= Math.abs(Math.sin(pokedFor * 7)) * 8
-      pose.hands = 'up'
       pose.eyes = 'happy'
       pose.mouth = 'open'
     }
@@ -793,7 +762,6 @@ export class World {
       pose.eyes = 'wide'
       pose.mouth = 'open'
       pose.bob = 0
-      pose.hands = 'up'
       pose.left = Math.sin(t * 14) > 0 ? 0 : -2
       pose.right = Math.sin(t * 14) > 0 ? -2 : 0
       over = null
@@ -807,22 +775,22 @@ export class World {
     const pull = (from: number, to: number, speed: number) => (this.still ? to : to + (from - to) * Math.exp(-step * speed))
     now.x = pull(now.x, x - home.x, 32)
     now.y = pull(now.y, y - home.y, 32)
-    now.cart = pull(now.cart, cart - base.x - frame.cart, 32)
+    now.cart = pull(now.cart, cart - base.x, 32)
     now.bob = pull(now.bob, pose.bob ?? 0, 26)
     now.look = pull(now.look, pose.look ?? 0, 16)
     x = home.x + now.x
     y = home.y + now.y
-    cart = base.x + frame.cart + now.cart
+    cart = base.x + now.cart
     pose.bob = now.bob
     pose.look = now.look
     return {
       cart: () =>
         moved(ctx, cart, 0, () => {
-          this.shadow(ctx, barrow.mid, base.y + 38, barrow.shadow)
-          drawCart(ctx, id, 0, base.y, now.cart, cartBob)
+          this.shadow(ctx, 16, base.y + 38, 13)
+          drawCart(ctx, id, 0, base.y, cart - base.x, cartBob)
         }),
       pear: () => {
-        turned(ctx, trick.turn ?? 0, x + 22, y + (trick.belly ? 21 - frame.crest / 2 : 38), (c) => drawPear(c, id, x, y, pose))
+        turned(ctx, trick.turn ?? 0, x + 22, y + (trick.belly ? 21 : 38), (c) => drawPear(c, id, x, y, pose))
         over?.()
         if (!actor.held) hatted?.(ctx, x, y)
       },

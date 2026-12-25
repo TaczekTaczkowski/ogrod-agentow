@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { AgentId, StudioJob, StudioStatus } from '../../shared/types'
 
 const STUDIO_TEXT: Record<StudioStatus['state'], string> = {
@@ -8,8 +8,21 @@ const STUDIO_TEXT: Record<StudioStatus['state'], string> = {
   missing: 'Nie znalazłem Roblox Studio na tym komputerze.'
 }
 
+/** Stan połączenia w jednej linijce. Szczegóły i przyciski dopiero po kliknięciu. */
+export function Fold({ ready, text, children }: { ready: boolean; text: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="fold">
+      <button className="pb light" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <i className="dot" data-status={ready ? 'working' : 'idle'} aria-hidden="true" /> {text}
+      </button>
+      {open && children}
+    </div>
+  )
+}
+
 /** Czy Marian ma z czym pracować. Gdy ktoś już pracuje, nie wchodzimy mu w połączenie. */
-export function StudioCheck({ busy }: { busy: boolean }) {
+export function StudioCheck({ busy, fold = false }: { busy: boolean; fold?: boolean }) {
   const [status, setStatus] = useState<StudioStatus | null>(null)
   const [checking, setChecking] = useState(false)
   const check = async () => {
@@ -19,10 +32,11 @@ export function StudioCheck({ busy }: { busy: boolean }) {
   useEffect(() => {
     if (!busy) void check()
   }, [])
-  return (
+  const ready = status?.state === 'ready'
+  const panel = (
     <div className="pb studio">
       <p role="status">
-        <i className="dot" data-status={status?.state === 'ready' ? 'working' : 'idle'} aria-hidden="true" />{' '}
+        <i className="dot" data-status={ready ? 'working' : 'idle'} aria-hidden="true" />{' '}
         {checking ? 'Sprawdzam Roblox Studio…' : status ? STUDIO_TEXT[status.state] : busy ? 'Ktoś teraz pracuje w grze.' : ''}
         {!checking && status?.places.length ? `: ${status.places.join(', ')}` : ''}
       </p>
@@ -30,6 +44,14 @@ export function StudioCheck({ busy }: { busy: boolean }) {
         Sprawdź
       </button>
     </div>
+  )
+  const short = checking ? 'Sprawdzam Roblox Studio…' : ready ? 'Roblox Studio podłączone' : status ? 'Roblox Studio niepodłączone' : 'Ktoś teraz pracuje w grze'
+  return fold ? (
+    <Fold ready={ready} text={short}>
+      {panel}
+    </Fold>
+  ) : (
+    panel
   )
 }
 

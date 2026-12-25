@@ -2,6 +2,34 @@
 
 Najnowsze są na górze. Instrukcja obsługi jest w [README.md](README.md).
 
+## 25 grudnia 2026: Układ projektów, pliki w rozmowie i Blockbench
+
+Porównanie z commitem `dfd2249`.
+
+### Nowe funkcje
+
+- **Układ projektów**: ekran „Wybierz ogród” jest zbudowany od nowa. Z przodu stoi jedna planeta, a dwie czekają na orbicie. Po kliknięciu cały układ płynnie się obraca, a kliknięcie w trakcie lotu zmienia kurs.
+- **Planeta Blockbench** (wersja próbna): kwadratowa planeta na modele 3D. Pablo buduje w Blockbenchu przez wtyczkę MCP innego autora, którą użytkownik dodaje sam. Podgląd nie wymaga zgody, zmiany tak, a uruchamianie dowolnego kodu jest zablokowane.
+- **Pliki i zdjęcia w rozmowie**: spinacz, upuszczenie na rozmowę albo Ctrl+V. Jedna wiadomość mieści 8 plików, do 20 MB każdy i 50 MB razem. Bożek przyjmuje zdjęcia, PDF-y i krótkie pliki tekstowe.
+
+### Zmiany
+
+- **Wracają małe gruszki**, teraz w strojach z gry RPG: Marian kowal, Gruszlock tropiciel, Gruszkasso bard, Gruszkiewicz mag i Egon strateg. Duzi bohaterowie z poprzedniej wersji zniknęli.
+- **Planeta Roblox** ma nowy wygląd: kontynenty z płytek i tor przeszkód wokół równika.
+- **Mniej rzeczy naraz na ekranie planet**: nie ma tęczy ani księżyca, stan projektu widać tylko wtedy, gdy ktoś pracuje albo czeka na zgodę, a krzyżyk pojawia się po najechaniu.
+- **Paczki grafik**: nowe paczki mają znowu ciała 124x116 i taczki 76x92. Plik `kosmos/ksiezyc.png` nie jest już używany.
+- **README** jest napisane od nowa, z nagraniami obecnego wyglądu i opisem plików.
+
+### Pod spodem
+
+- Nowe pliki: `src/main/blockbench.ts`, `uploads.ts` i `photo.ts`, `src/renderer/src/Attachments.tsx` i `Blockbench.tsx` oraz `world/rpg.ts` ze strojami. Plik `world/hero.ts` jest usunięty.
+
+### Co sprawdzono
+
+- Kontrola typów i zbudowanie aplikacji przechodzą bez błędów, tak jak testy zgód, przerw, załączników i Blockbencha na atrapie Claude.
+- Lot między planetami ma około 60 klatek na sekundę. Ekran planet obejrzano w domyślnym wyglądzie i w paczce z dużymi obrazkami, także w małym oknie.
+- Nie było jeszcze próby z prawdziwym Blockbenchem i jego wtyczką ani wysłania załącznika do prawdziwego Claude.
+
 ## 24 grudnia 2026: drużyna bohaterów, paczka Retro look i przerwy w pracy
 
 Porównanie z commitem `e025173`.

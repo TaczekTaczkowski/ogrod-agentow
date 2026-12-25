@@ -9,9 +9,9 @@ export type PearId = AgentId | 'bozek'
 export const SKIN: Record<PearId, string> = {
   bozek: '#ffd24a',
   klapsa: '#ff8f70',
-  lukasowka: '#e6c48a',
+  lukasowka: '#57aee0',
   faworytka: '#ffcb47',
-  konferencja: '#ffb893',
+  konferencja: '#56c2bd',
   pestka: '#a9d65c'
 }
 

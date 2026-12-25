@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { CONTINUE, GOD_ID, type ActorId, type AgentState, type ChatMessage } from '../../shared/types'
+import { AttachmentList, ClipButton, pasted, useAttachments } from './Attachments'
 import { brainNote, Icon, Portrait } from './Icon'
 
 interface Props {
@@ -40,14 +41,61 @@ export function Conversation({ who, agent, theme, draft, setDraft, onSent, place
     if (box && atBottom.current) box.scrollTop = box.scrollHeight
   }, [agent])
 
-  function send(event: FormEvent) {
+  const { files, setFiles, problem, setProblem, add } = useAttachments(disabled)
+  const [sending, setSending] = useState(false)
+  const [over, setOver] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
+  const drop = useRef(add)
+  drop.current = add
+
+  // Pliki można upuścić na całą rozmowę, a nie tylko na pole wiadomości.
+  useEffect(() => {
+    const panel = form.current!.parentElement!
+    const holds = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files')
+    const onOver = (event: DragEvent) => {
+      if (!holds(event)) return
+      event.preventDefault()
+      setOver(true)
+    }
+    const onLeave = (event: DragEvent) => !panel.contains(event.relatedTarget as Node | null) && setOver(false)
+    const onDrop = (event: DragEvent) => {
+      if (!holds(event)) return
+      event.preventDefault()
+      setOver(false)
+      // Folder też przychodzi jako plik, ale nie da się go przeczytać.
+      const items = [...event.dataTransfer!.items].filter((item) => item.kind === 'file' && !item.webkitGetAsEntry()?.isDirectory)
+      drop.current(items.flatMap((item) => item.getAsFile() ?? []))
+    }
+    panel.addEventListener('dragover', onOver)
+    panel.addEventListener('dragleave', onLeave)
+    panel.addEventListener('drop', onDrop)
+    return () => {
+      panel.removeEventListener('dragover', onOver)
+      panel.removeEventListener('dragleave', onLeave)
+      panel.removeEventListener('drop', onDrop)
+    }
+  }, [])
+
+  async function send(event: FormEvent) {
     event.preventDefault()
     const text = draft.trim()
-    if (!text || busy || disabled) return
+    if ((!text && !files.length) || busy || disabled || sending) return
     atBottom.current = true
-    void window.garden.send(who.id, text)
-    setDraft('')
-    onSent?.(text)
+    setSending(true)
+    try {
+      const uploads = await Promise.all(files.map(async (file) => ({ name: file.name, data: new Uint8Array(await file.arrayBuffer()) })))
+      const sent = await window.garden.send(who.id, text, uploads)
+      // Po błędzie wiadomość i pliki zostają, żeby można było poprawić i wysłać znowu.
+      if (!sent.ok) return setProblem(sent.error)
+      setProblem('')
+      setFiles([])
+      setDraft('')
+      onSent?.(text || 'Pliki do obejrzenia')
+    } catch {
+      setProblem('Nie udało się przeczytać plików. Dołącz je jeszcze raz.')
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
@@ -125,13 +173,27 @@ export function Conversation({ who, agent, theme, draft, setDraft, onSent, place
         </div>
       )}
 
-      <form className="composer" onSubmit={send}>
+      <form className="composer" ref={form} data-over={over || undefined} onSubmit={(event) => void send(event)}>
+        {over && <p className="hint">Upuść pliki tutaj</p>}
+        {problem && (
+          <p role="alert" className="pb notice bad">
+            {problem}
+          </p>
+        )}
+        {files.length > 0 && <AttachmentList files={files} onRemove={(index) => setFiles(files.filter((_, other) => other !== index))} />}
         <div className="composer-row">
+          <ClipButton disabled={disabled} onPick={add} />
           <input
             className="pb"
             id="msg"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
+            onPaste={(event) => {
+              // Tekst z Worda ma w schowku także swój obrazek, a wtedy chodzi o tekst.
+              if (!event.clipboardData.files.length || event.clipboardData.types.includes('text/plain')) return
+              event.preventDefault()
+              add(pasted(event.clipboardData))
+            }}
             autoComplete="off"
             aria-label={`Wiadomość, ${who.name}`}
             placeholder={placeholder}
@@ -142,7 +204,7 @@ export function Conversation({ who, agent, theme, draft, setDraft, onSent, place
               <Icon name="stop" />
             </button>
           ) : (
-            <button key="send" className="pb dark" type="submit" aria-label="Wyślij" title="Wyślij. Naraz pracują najwyżej 2 postacie" disabled={disabled}>
+            <button key="send" className="pb dark" type="submit" aria-label="Wyślij" title="Wyślij. Naraz pracują najwyżej 2 postacie" disabled={disabled || sending}>
               <Icon name="send" />
             </button>
           )}

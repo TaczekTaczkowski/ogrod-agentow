@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileS
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { nativeImage, shell } from 'electron'
 import { z } from 'zod'
-import { BACKGROUND_SIZE, BACKGROUNDS, baseOf, HERO_BOX, HERO_CART, MAX_SCALE, PACK_FORMAT, PACK_IMAGES, PACK_PEARS, PLANET_MAPS, type ImageSpec, type Pack, type PackInfo, type PackList, type PackPear, type PackSource } from '../shared/packs'
+import { BACKGROUND_SIZE, BACKGROUNDS, MAX_SCALE, PACK_FORMAT, PACK_IMAGES, PACK_PEARS, PLANET_MAPS, type Pack, type PackInfo, type PackList, type PackPear, type PackSource } from '../shared/packs'
 import { GUI_FILE, GUI_FONTS, GUI_ROLES, type GuiFont } from '../shared/gui'
 import { PALETTE } from '../shared/palette'
 import { Friendly } from './github'
@@ -184,7 +184,7 @@ export class Packs {
       })],
       [COLORS, json(Object.fromEntries(PALETTE.map((color) => [color, color])))],
       image(ICON, source.icon, iconFits),
-      ...PACK_IMAGES.filter((spec) => !spec.extra).map((spec) => image(spec.path, source.images[spec.path], sizeFits(spec))),
+      ...PACK_IMAGES.filter((spec) => !spec.extra || source.images[spec.path]).map((spec) => image(spec.path, source.images[spec.path], sizeFits(spec))),
       ['CZYTAJ.txt', Buffer.from(GUIDE)]
     ])
     const id = this.free('moja-paczka')
@@ -354,12 +354,8 @@ export class Packs {
   }
 }
 
-const sizeFits = (spec: ImageSpec) => (w: number, h: number) => {
-  const base = baseOf(spec, w, h)
-  if (base && w / base[0] <= MAX_SCALE) return null
-  const sizes = [`${spec.width}x${spec.height}`, ...(spec.hero ? [spec.hero.join('x')] : [])].join(' lub ')
-  return `ma rozmiar ${w}x${h}, a powinien mieć ${sizes} albo wielokrotność, najwięcej ${MAX_SCALE} razy`
-}
+const sizeFits = ({ width, height }: { width: number; height: number }) => (w: number, h: number) =>
+  w % width === 0 && w / width <= MAX_SCALE && h * width === w * height && w > 0 ? null : `ma rozmiar ${w}x${h}, a powinien mieć ${width}x${height} albo wielokrotność, najwięcej ${MAX_SCALE} razy`
 const iconFits = (w: number, h: number) => (w > 0 && h > 0 && w <= ICON_MAX && h <= ICON_MAX ? null : `ikonka może mieć najwięcej ${ICON_MAX}x${ICON_MAX}`)
 
 const backgroundFits = (w: number, h: number) => {
@@ -384,32 +380,28 @@ const GUIDE = `JAK ZROBIĆ WŁASNĄ PACZKĘ
    zapisz w plikach LICENCJA-<nazwa>.txt.
 
 OBRAZKI
-gruszki/<imię>/cialo.png          ${HERO_BOX}x${HERO_BOX}  tułów z ubraniem, bez rąk, butów i twarzy (bożek: 124x116)
+gruszki/<imię>/cialo.png          124x116  tułów z ubraniem, bez rąk, butów i twarzy
 gruszki/<imię>/but.png            24x24    jeden but, użyty dwa razy
 gruszki/<imię>/portret.png        36x36    duży portret w rozmowie
 gruszki/<imię>/portret-maly.png   18x18    mały portret na przyciskach
-taczki/<imię>.png                 ${HERO_CART.join('x')}  taczka z ładunkiem, bez koła (bozek: 76x92)
+taczki/<imię>.png                 76x92    taczka z ładunkiem, bez koła
 pack.png                          do 256x256, ikonka na liście paczek
 tlo.jpg albo tlo.png              tło ogrodu, od 640x400 do 4096x4096, najwięcej 12 MB
                                   Nie ma go w tym folderze, bo domyślne tło rysuje kod.
                                   Wypełnia cały ogród: trzyma się dołu i środka, a boki
                                   albo górę może przyciąć. Najlepiej wygląda z łąką na dole.
 
-STARSZE PACZKI
-Mniejsze gruszki, z ciałem 124x116 i taczką 76x92, dalej działają. Wszystkie obrazki
-jednej gruszki muszą mieć ten sam wymiar: albo duży, albo mały.
-
 WYŻSZA ROZDZIELCZOŚĆ
-Każdy obrazek może być 2, 3 i tak dalej aż do ${MAX_SCALE} razy większy, na przykład cialo.png 704x704.
+Każdy obrazek może być 2, 3 i tak dalej aż do ${MAX_SCALE} razy większy, na przykład cialo.png 496x464.
 Aplikacja rysuje wtedy w pełnej ostrości ekranu, więc nadaje się to na zdjęcia i grafikę 3D.
 
-DODATKI (nie ma ich w tym folderze, bo domyślnie rysuje je kod)
-gruszki/<imię>/oczy.png               jak ciało  gałki oczne. Leżą POD ciałem i patrzą na kursor,
+DODATKI (poza lewą ręką nie ma ich w tym folderze, bo domyślnie rysuje je kod)
+gruszki/<imię>/oczy.png               124x116  gałki oczne. Leżą POD ciałem i patrzą na kursor,
                                                więc w cialo.png zostaw przezroczyste otwory.
-gruszki/<imię>/cialo-mrugniecie.png   jak ciało  zamknięte oczy
-gruszki/<imię>/cialo-krzyk.png        jak ciało  otwarte usta: gdy się cieszy, mówi albo ktoś ją niesie
-gruszki/<imię>/reka-lewa.png          jak ciało  ręka za ciałem
-gruszki/<imię>/reka-prawa.png         jak ciało  ręka przed ciałem, trzyma taczkę
+gruszki/<imię>/cialo-mrugniecie.png   124x116  zamknięte oczy
+gruszki/<imię>/cialo-krzyk.png        124x116  otwarte usta: gdy się cieszy, mówi albo ktoś ją niesie
+gruszki/<imię>/reka-lewa.png          124x116  wszystko za ciałem: ręka, a z nią peleryna i narzędzie
+gruszki/<imię>/reka-prawa.png         124x116  ręka przed ciałem, trzyma taczkę
 taczki/kolo.png                       24x24    koło do wszystkich taczek, aplikacja je obraca
 jesion/drzewo.png                     500x350  całe drzewo. Ziemia jest 40 pikseli nad dolnym brzegiem.
 jesion/drzewo-mrugniecie.png, drzewo-krzyk.png, oczy.png    500x350, tak jak u gruszek

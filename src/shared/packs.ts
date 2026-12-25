@@ -6,10 +6,6 @@ export const PACK_FORMAT = 1
 export const PACK_PEARS = [...AGENT_IDS, OFFICE_ID] as const
 export type PackPear = (typeof PACK_PEARS)[number]
 
-/** Wymiary bohaterów: kwadrat na całą postać i ich duża taczka, w pikselach. Starsze paczki mają mniejsze obrazki i nadal działają. */
-export const HERO_BOX = 176
-export const HERO_CART = [140, 110] as const
-
 /** Obrazki jednej gruszki. Rozmiar podstawowy w pikselach; units: ile to jednostek rysunku. */
 const PEAR_FILES = {
   'cialo.png': [124, 116],
@@ -69,7 +65,7 @@ export const GOD_IMAGES = Object.keys(GOD_PARTS).map((name) => `bog/${name}.png`
 const SKIES = { 'kosmos/niebo.jpg': [640, 400], 'bog/niebo.jpg': [640, 400], 'biuro/widok-dzien.jpg': [160, 280], 'biuro/widok-zmierzch.jpg': [160, 280], 'biuro/widok-noc.jpg': [160, 280] } as const
 /** Mapy planet są dwa razy szersze niż wyższe, jak mapa świata. Aplikacja sama nawija je na kulę. */
 export const PLANET_MAPS = 8
-const SPACE = { 'kosmos/planeta.png': [256, 128], 'kosmos/planeta-roblox.png': [256, 128], 'kosmos/ksiezyc.png': [40, 40], 'kosmos/pierscien.png': [128, 128], 'kosmos/galaktyka.png': [256, 256] } as const
+const SPACE = { 'kosmos/planeta.png': [256, 128], 'kosmos/planeta-roblox.png': [256, 128], 'kosmos/pierscien.png': [128, 128], 'kosmos/galaktyka.png': [256, 256] } as const
 
 /** Tyle razy większy od podstawowego może być obrazek. Wtedy aplikacja rysuje w pełnej ostrości ekranu. */
 export const MAX_SCALE = 8
@@ -78,28 +74,21 @@ export interface ImageSpec {
   path: string
   width: number
   height: number
-  /** Drugi dozwolony rozmiar: na miarę bohaterów. */
-  hero?: readonly [number, number]
   /** Ile pikseli podstawowego obrazka przypada na jednostkę rysunku. */
   res: number
   /** Nie ma go w domyślnych grafikach. */
   extra: boolean
 }
 
-const spec = (path: string, [width, height]: readonly [number, number], res: number, extra: boolean, hero?: readonly [number, number]): ImageSpec => ({ path, width, height, res, extra, ...(hero && { hero }) })
-/** Bożek zostaje mały. */
-const big = (id: PackPear, size: readonly [number, number]) => (id === OFFICE_ID ? undefined : size)
-/** Rozmiar podstawowy, do którego pasuje obrazek. Null: ma złe proporcje. */
-export const baseOf = ({ width, height, hero }: ImageSpec, w: number, h: number): readonly [number, number] | null =>
-  [[width, height] as const, ...(hero ? [hero] : [])].find(([x, y]) => w > 0 && w % x === 0 && h * x === w * y) ?? null
+const spec = (path: string, [width, height]: readonly [number, number], res: number, extra: boolean): ImageSpec => ({ path, width, height, res, extra })
 const names = <T extends object>(files: T) => Object.keys(files) as Array<keyof T & string>
 
 /** Wszystkie obrazki, które może mieć paczka. */
 export const PACK_IMAGES: ImageSpec[] = [
   ...PACK_PEARS.flatMap((id) => [
-    ...names(PEAR_FILES).map((name) => spec(pearFile(id, name), PEAR_FILES[name], 2, false, name === 'cialo.png' ? big(id, [HERO_BOX, HERO_BOX]) : undefined)),
-    ...PEAR_EXTRAS.map((name) => spec(pearFile(id, name), PEAR_FILES['cialo.png'], 2, true, big(id, [HERO_BOX, HERO_BOX]))),
-    spec(cartFile(id), [76, 92], 2, false, big(id, HERO_CART))
+    ...names(PEAR_FILES).map((name) => spec(pearFile(id, name), PEAR_FILES[name], 2, false)),
+    ...PEAR_EXTRAS.map((name) => spec(pearFile(id, name), PEAR_FILES['cialo.png'], 2, true)),
+    spec(cartFile(id), [76, 92], 2, false)
   ]),
   spec(WHEEL_FILE, [24, 24], 2, true),
   ...names(TREE_FILES).map((name) => spec(treeFile(name), TREE_FILES[name], 2.5, true)),

@@ -1,9 +1,9 @@
 import { AGENT_IDS } from '../../../shared/types'
 import { MINI_H, MINI_W, miniAsh } from './ash'
-import { cartFrame, drawCart } from './cart'
+import { drawCart } from './cart'
 import { drawHalo, drawHeadphones, drawNotes, ellipse, fruit, smoke } from './idol'
 import { emote } from './jobs'
-import { drawPear, frameOf, type Pose } from './pear'
+import { drawPear, type Pose } from './pear'
 import { blit, box, disc, fine, INK, layer, line, noise, PX, RES, SCALE, softShadow, type Ctx } from './pixel'
 import { gleam, own, sleek, stamp } from './prop'
 import { density } from './skin'
@@ -595,7 +595,7 @@ export class OfficeScene extends Scene {
     const y = at.y + at.h * 0.52 + Math.sin(t * 2.4) * 3
     if (kind === 0) {
       for (const s of [-1, 1]) disc(ctx, '#fffaea', x + s * 5, y - 5 + Math.sin(t * 14) * 2 * s, 5, 2.4)
-      fine(ctx, x - cartFrame('klapsa').mid * 0.8, y - 12, () => drawCart(ctx, 'klapsa', 0, 0, t * 20, 0))
+      fine(ctx, x - 14, y - 12, () => drawCart(ctx, 'klapsa', 0, 0, t * 20, 0))
     } else if (kind === 1) {
       if (!stamp(ctx, 'biuro/balonik.png', x, y - 2, { px: 8, py: 34 })) {
         disc(ctx, INK, x, y - 22, 7.4, 8.2)
@@ -603,8 +603,7 @@ export class OfficeScene extends Scene {
         disc(ctx, '#ffb893', x - 2.4, y - 25, 1.8, 2.4)
         line(ctx, INK, x, y - 14, x, y - 2, PX)
       }
-      const guest = AGENT_IDS[(this.times.okno ?? 0) % AGENT_IDS.length]
-      fine(ctx, x, y + 14 + frameOf(guest).crest * 0.8, () => drawPear(ctx, guest, -22, -39, { hands: 'up', eyes: 'happy', mouth: 'open', left: Math.sin(t * 5) * 2, right: -Math.sin(t * 5) * 2 }))
+      fine(ctx, x, y + 14, () => drawPear(ctx, AGENT_IDS[(this.times.okno ?? 0) % AGENT_IDS.length], -22, -39, { eyes: 'happy', mouth: 'open', left: Math.sin(t * 5) * 2, right: -Math.sin(t * 5) * 2 }))
     } else {
       ctxAlpha(ctx, 0.5, () => { for (let i = 0; i < 16; i += PX) box(ctx, '#dff0a0', x - 2 - i * 0.35, y + i, 4 + i * 0.7, PX) })
       const saucer = stamp(ctx, 'biuro/ufo.png', x, y, { px: 13, py: 11 })

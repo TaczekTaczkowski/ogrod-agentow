@@ -12,6 +12,7 @@ import { Nav, type Screen } from './Nav'
 import { iconKey, Toasts } from './Notices'
 import { PalChat, type Drafts, type Talk } from './PalChat'
 import { SIDE, SidePanel } from './Resize'
+import { BlockbenchCheck } from './Blockbench'
 import { StudioKit } from './Studio'
 import { DetachButton, LoginNeeded, TalkAway, talkSpeaker } from './Talk'
 import { Visitor } from './Visitor'
@@ -347,7 +348,7 @@ function Main({ state, extras, guest, selectedId, setSelectedId, open, onClose, 
             </>
           }
         >
-          <Kit key={card.id} state={state} pear={pear} studio={garden?.world === 'roblox' && <StudioKit key={garden.path} busy={garden.working > 0} onJob={setSelectedId} />} />
+          <Kit key={card.id} state={state} pear={pear} studio={garden?.world === 'roblox' && <StudioKit key={garden.path} busy={garden.working > 0} onJob={setSelectedId} />} models={garden?.world === 'blockbench' && <BlockbenchCheck />} />
         </Conversation>
         )}
       </SidePanel>
@@ -379,11 +380,11 @@ function useShift(side: number, id: SpeakerId): number {
   return grid(Math.min(Math.max(side / 2 + lean, 0), side - 24))
 }
 
-/** Narzędzia rozmówcy, schowane pod małymi przyciskami: skille z szopy i praca w Roblox Studio. */
-function Kit({ state, pear, studio }: { state: AppState; pear: Pear | undefined; studio: ReactNode }) {
-  const [open, setOpen] = useState<'no' | 'skills' | 'studio'>('no')
+/** Narzędzia rozmówcy, schowane pod małymi przyciskami: skille z szopy, praca w Roblox Studio i w Blockbenchu. */
+function Kit({ state, pear, studio, models }: { state: AppState; pear: Pear | undefined; studio: ReactNode; models: ReactNode }) {
+  const [open, setOpen] = useState<'no' | 'skills' | 'studio' | 'models'>('no')
   const count = pear ? state.skills[pear.id].length : state.library.length
-  const tab = (id: 'skills' | 'studio', text: string) => (
+  const tab = (id: 'skills' | 'studio' | 'models', text: string) => (
     <button className="pb kind" aria-pressed={open === id} aria-expanded={open === id} onClick={() => setOpen(open === id ? 'no' : id)}>
       {text}
     </button>
@@ -393,9 +394,11 @@ function Kit({ state, pear, studio }: { state: AppState; pear: Pear | undefined;
       <div className="kinds">
         {tab('skills', `${pear ? 'Skille' : 'Szopa'}: ${count}`)}
         {studio && tab('studio', 'Roblox Studio')}
+        {models && tab('models', 'Blockbench')}
       </div>
       {open === 'skills' && <Shed state={state} pear={pear} />}
       {open === 'studio' && studio}
+      {open === 'models' && models}
     </section>
   )
 }

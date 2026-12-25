@@ -1,4 +1,4 @@
-import { FINE, INK, layer, noise, outlined, pen, tint, type Ctx } from './pixel'
+import { FINE, INK, layer, noise, pen, tint, type Ctx } from './pixel'
 import { remember } from './skin'
 
 /**
@@ -9,9 +9,7 @@ export type Ramp = readonly [string, string, string, string, string]
 /** Od cienia do światła. */
 export const RAMPS = {
   coral: ['#8f3029', '#c94c3a', '#ef6a50', '#ff8f70', '#ffb893'],
-  russet: ['#a56c40', '#cc9558', '#e6c48a', '#f6deb0', '#fdf0d0'],
   honey: ['#a56c40', '#c9761d', '#f0a52c', '#ffcb47', '#ffe391'],
-  peach: ['#c94c3a', '#ef6a50', '#ffb893', '#ffd9bf', '#fdf0d0'],
   fresh: ['#4a9640', '#76bd4a', '#a9d65c', '#dff0a0', '#fdf0d0'],
   linen: ['#a56c40', '#cc9558', '#e6c48a', '#f6deb0', '#fdf0d0'],
   bark: ['#3a2117', '#5a3422', '#7d4c2e', '#a56c40', '#cc9558'],
@@ -20,7 +18,6 @@ export const RAMPS = {
   teal: ['#113240', '#17495a', '#1f6a78', '#2e949b', '#56c2bd'],
   gold: ['#7d4c2e', '#c9761d', '#f0a52c', '#ffcb47', '#ffe391'],
   steel: ['#3a2117', '#75675a', '#a89a88', '#d9cdbb', '#fffaea'],
-  snow: ['#75675a', '#a89a88', '#d9cdbb', '#fdf0d0', '#fffaea'],
   leaf: ['#1f4a33', '#2f6b38', '#4a9640', '#76bd4a', '#a9d65c'],
   glass: ['#2c5788', '#57aee0', '#8fd6f2', '#cdeffa', '#fffaea'],
   parchment: ['#a56c40', '#e6c48a', '#f6deb0', '#fdf0d0', '#fffaea'],
@@ -139,41 +136,6 @@ function shades(): Map<number, number> {
   for (const ramp of Object.values(RAMPS)) for (let i = 1; i < 5; i++) if (!darker.has(rgb(ramp[i]))) darker.set(rgb(ramp[i]), rgb(ramp[i - 1]))
   fresh.set('cienie', true)
   return darker
-}
-
-/** Cień, który część rzuca na to, co już jest pod nią. */
-function shadeUnder(c: Ctx, part: HTMLCanvasElement, [x, y, w, h]: Area, dx: number, dy: number): void {
-  if (w <= 0 || h <= 0) return
-  const map = shades()
-  const below = c.getImageData(x, y, w, h)
-  const over = part.getContext('2d')!.getImageData(x - dx, y - dy, w, h).data
-  const { data } = below
-  for (let i = 0; i < data.length; i += 4) {
-    if (!data[i + 3] || !over[i + 3]) continue
-    const dark = map.get((data[i] << 16) | (data[i + 1] << 8) | data[i + 2])
-    if (dark === undefined) continue
-    data[i] = dark >> 16
-    data[i + 1] = (dark >> 8) & 255
-    data[i + 2] = dark & 255
-  }
-  c.putImageData(below, x, y)
-}
-
-/** Nakłada gotową część: cień pod nią, cienki kontur i sama część. */
-export function put(c: Ctx, part: Ctx, edge: string | null = INK, drop = 2): void {
-  const { width, height } = c.canvas
-  if (drop) shadeUnder(c, part.canvas, [0, 0, width, height], 1, drop)
-  const image = edge ? outlined(part, edge, 0.5) : part.canvas
-  c.save()
-  c.setTransform(1, 0, 0, 1, 0, 0)
-  c.drawImage(image, 0, 0)
-  c.restore()
-}
-
-export function blank(c: Ctx): Ctx {
-  const l = layer(c.canvas.width / FINE, c.canvas.height / FINE, FINE)
-  l.setTransform(c.getTransform())
-  return l
 }
 
 /** Płótno do rzeźbienia. Piksele są w zwykłej pamięci, więc można je szybko czytać. */

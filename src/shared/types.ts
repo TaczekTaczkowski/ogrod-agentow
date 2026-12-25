@@ -180,8 +180,9 @@ export interface GardenInfo {
   site: string | null
 }
 
-/** Zwykłe projekty i gry na Roblox rosną na osobnych planetach. */
-export type World = 'zwykly' | 'roblox'
+/** Zwykłe projekty, gry na Roblox i modele 3D rosną na osobnych planetach. */
+export const WORLDS = ['zwykly', 'roblox', 'blockbench'] as const
+export type World = (typeof WORLDS)[number]
 
 /** Odpowiedzi na pytania przy zakładaniu projektu. Gruszko BÓG układa z nich plan. */
 export interface Brief {
@@ -382,6 +383,14 @@ export interface Added {
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
+/** Plik dołączony do wiadomości. */
+export interface Upload {
+  name: string
+  data: Uint8Array
+}
+/** Tyle plików i bajtów mieści jedna wiadomość. */
+export const UPLOADS = { count: 8, size: 20 * 1024 * 1024, total: 50 * 1024 * 1024 }
+
 export type AccountId = 'claude' | 'github' | 'google' | 'roblox' | 'vercel'
 
 /** Adres powrotu po logowaniu. Musi być dokładnie taki sam na stronie Roblox. */
@@ -391,6 +400,15 @@ export const ROBLOX_REDIRECT = 'http://localhost:43117/roblox'
 export interface StudioStatus {
   state: 'ready' | 'closed' | 'refused' | 'missing'
   places: string[]
+}
+
+/** Wtyczka MCP do Blockbencha. Użytkownik dodaje ją sam, w Blockbenchu. */
+export const BLOCKBENCH_PLUGIN = 'https://jasonjgardner.github.io/blockbench-mcp-plugin/mcp.js'
+
+/** ready: podłączony, closed: program albo wtyczka nie działa, taken: pod tym adresem jest inny program, missing: brak Blockbencha. */
+export interface BlockbenchStatus {
+  state: 'ready' | 'closed' | 'taken' | 'missing'
+  model: string
 }
 
 export interface Account {
@@ -480,6 +498,8 @@ export interface GardenApi {
   /** Strona, na której zakłada się aplikację Roblox. */
   robloxPage(): Promise<void>
   studioStatus(): Promise<StudioStatus>
+  blockbenchStatus(): Promise<BlockbenchStatus>
+  copyBlockbenchPlugin(): Promise<void>
   getState(): Promise<AppState>
   onState(listener: (state: AppState) => void): () => void
   /** Zakłada projekt o tej nazwie w folderze z projektami. */
@@ -493,7 +513,8 @@ export interface GardenApi {
   addGarden(world: World): Promise<Result<boolean>>
   selectGarden(path: string): Promise<void>
   removeGarden(path: string): Promise<void>
-  send(who: ActorId, text: string): Promise<void>
+  /** Z plikami tekst może być pusty. */
+  send(who: ActorId, text: string, files?: Upload[]): Promise<Result<null>>
   /** Zgoda (true albo false) lub numer wybranej odpowiedzi. */
   answer(askId: string, answer: boolean | number): Promise<void>
   stop(who: ActorId): Promise<void>

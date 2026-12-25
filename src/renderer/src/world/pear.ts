@@ -1,6 +1,8 @@
 import { pearFile } from '../../../shared/packs'
+import type { AgentId } from '../../../shared/types'
 import { blit, box, disc, INK, layer, line, mix, outlined, snap, type Ctx, FINE, glide, moved } from './pixel'
-import { drawHero, heroFrame, heroic, type Frame } from './hero'
+import { sculpture } from './craft'
+import { belly, cape, OUTFITS, tool } from './rpg'
 import { remember, skin as worn } from './skin'
 import { skinOf, type PearId } from './tone'
 
@@ -34,9 +36,7 @@ export interface Pose {
   gaze?: [number, number]
   /** Siedzi na brzegu: nogi zwisają przed nim i się bujają. */
   dangle?: boolean
-  /** Co robią ręce bohatera: trzyma narzędzia, pcha taczkę, pracuje, cieszy się albo odpoczywa. */
-  hands?: 'tools' | 'push' | 'work' | 'up' | 'rest'
-  /** Wigilijne nakrycie głowy. */
+  /** Bez własnego nakrycia głowy: miejsce na czapkę Mikołaja. */
   festive?: boolean
 }
 
@@ -76,26 +76,22 @@ function toga(c: Ctx): void {
   }
 }
 
-/** Wymiary bożka i gruszek ze starszych paczek. */
-const CLASSIC: Frame = { crest: 0, mouth: 12, wide: 12.5, hand: [37, 27], cart: 38 }
-export const frameOf = (id: PearId): Frame => (id !== 'bozek' && heroic(id) ? heroFrame(id) : CLASSIC)
+/** Czy gruszkę rysuje kod. Paczka z własnym ciałem ma na nim swój strój. */
+const dressed = (id: PearId): id is AgentId => id !== 'bozek' && !worn()?.images[pearFile(id, 'cialo.png')]
+/** O ile nakrycie głowy wystaje nad zwykłą gruszkę, w jednostkach postaci. */
+export const crestOf = (id: AgentId): number => (dressed(id) ? OUTFITS[id].crest : 0)
 
-/** Bożek i gruszki, którym starsza paczka daje własne ciało. */
 interface Art {
   body: HTMLCanvasElement
+  /** Bez nakrycia głowy. */
+  bare: HTMLCanvasElement
   boot: HTMLCanvasElement
   /** Ręka: obrys, skóra i połysk dłoni. */
   arm: [string, string, string]
 }
 const arts = remember<PearId, Art>()
 
-export function pearArt(id: PearId): Art {
-  let art = arts.get(id)
-  if (art) return art
-  const { skin, dye } = skinOf(id)
-  const images = worn()?.images
-  const tone = (light: number) => dye(light >= 0 ? mix(skin, '#fff6e0', light) : mix(skin, '#5a3422', -light))
-  const edge = dye(mix(skin, '#3a2117', 0.85))
+function idol(tone: (light: number) => string, edge: string): HTMLCanvasElement {
   const c = layer(WIDTH + PAD * 2, HEIGHT + PAD * 2, FINE)
   c.translate(PAD, PAD)
   // Ogonek i listek
@@ -120,8 +116,27 @@ export function pearArt(id: PearId): Art {
   // Połysk
   disc(c, tone(0.72), MID - 7.7, 21.5, 0.9, 2.4)
   disc(c, tone(0.72), MID - 8.5, 26, 0.6, 0.7)
-  if (id === 'bozek') toga(c)
+  toga(c)
+  return outlined(c, edge, 1)
+}
 
+function hero(id: AgentId, hat: boolean): HTMLCanvasElement {
+  const c = sculpture(WIDTH + PAD * 2, HEIGHT + PAD * 2)
+  c.translate(PAD, PAD)
+  belly(c, id, half)
+  OUTFITS[id].wear(c, half)
+  if (hat) OUTFITS[id].head(c)
+  return outlined(c, INK, 0.5)
+}
+
+export function pearArt(id: PearId): Art {
+  let art = arts.get(id)
+  if (art) return art
+  const { skin, dye } = skinOf(id)
+  const images = worn()?.images
+  const tone = (light: number) => dye(light >= 0 ? mix(skin, '#fff6e0', light) : mix(skin, '#5a3422', -light))
+  const edge = dye(mix(skin, '#3a2117', 0.85))
+  const drawn = images?.[pearFile(id, 'cialo.png')]
   const b = layer(12, 12, FINE)
   b.translate(1, 1)
   box(b, tone(-0.3), 3, 0, 3.5, 4)
@@ -131,7 +146,8 @@ export function pearArt(id: PearId): Art {
   disc(b, mix(BOOT[id], '#ffffff', 0.35), 6, 5, 1.2, 0.6)
   box(b, mix(BOOT[id], INK, 0.55), 1.5, 7.2, 7, 0.8)
   art = {
-    body: images?.[pearFile(id, 'cialo.png')] ?? outlined(c, edge, 1),
+    body: drawn ?? (id === 'bozek' ? idol(tone, edge) : hero(id, true)),
+    bare: drawn ?? (id === 'bozek' ? idol(tone, edge) : hero(id, false)),
     boot: images?.[pearFile(id, 'but.png')] ?? outlined(b, mix(BOOT[id], INK, 0.8), 1),
     arm: [edge, tone(-0.08), tone(0.35)]
   }
@@ -148,6 +164,27 @@ function arm(ctx: Ctx, art: Art, x0: number, y0: number, x1: number, y1: number)
   disc(ctx, art.arm[2], x1 - 0.5, y1 - 0.5, 0.8)
 }
 
+/** Wszystko za tułowiem: peleryna i lewa ręka z narzędziem. W siadzie i przy stole wigilijnym narzędzie odkłada. */
+function behind(ctx: Ctx, id: PearId, art: Art, swing: number, armed: boolean): void {
+  if (!dressed(id)) return arm(ctx, art, 12, 24, 7.5, 28.5 + swing)
+  cape(ctx, id)
+  if (armed) tool(ctx, id, 6.5, 28.5 + swing)
+  arm(ctx, art, 12, 24, 6.5, 28.5 + swing)
+}
+
+/** Obrazek dla paczki: to, co za tułowiem. */
+export function behindArt(id: AgentId): HTMLCanvasElement {
+  const c = layer(WIDTH + PAD * 2, HEIGHT + PAD * 2, FINE)
+  c.translate(PAD, PAD)
+  behind(c, id, pearArt(id), 0, true)
+  return c.canvas
+}
+
+/** Rysuje gruszkę zawczasu, żeby pierwszy ruch się nie zacinał. */
+export function warmPear(id: AgentId): void {
+  behind(layer(1, 1, FINE), id, pearArt(id), 0, true)
+}
+
 function paint(ctx: Ctx, id: PearId, pose: Pose): void {
   const art = pearArt(id)
   const { bob = 0, left = 0, right = 0, dangle = false } = pose
@@ -162,7 +199,6 @@ function paint(ctx: Ctx, id: PearId, pose: Pose): void {
   }
   // W siadzie stopy są przed brzuszkiem
   const front = dangle || bob >= 3
-  if (!front) boots()
   // Tułów buja się jako całość, a stopy zostają na ziemi
   ctx.save()
   ctx.translate(0, glide(ctx, bob))
@@ -170,12 +206,13 @@ function paint(ctx: Ctx, id: PearId, pose: Pose): void {
   const [near, far] = [images?.[pearFile(id, 'reka-prawa.png')], images?.[pearFile(id, 'reka-lewa.png')]]
   const swing = dangle ? 0 : (left - right) * 0.7
   if (far) blit(ctx, far, -PAD, swing - PAD)
-  else arm(ctx, art, 12, 24, 7.5, 28.5 + swing)
+  else behind(ctx, id, art, swing, !dangle && !pose.festive && bob < 3)
+  if (!front) moved(ctx, 0, -bob, boots)
   const eyeballs = images?.[pearFile(id, 'oczy.png')]
   const [gx, gy] = pose.gaze ?? [pose.look ?? 0, 0]
   if (eyeballs) blit(ctx, eyeballs, -PAD + gx * (pose.flip ? -1 : 1), gy * 0.7 - PAD)
   const mien = pose.mouth === 'open' ? 'cialo-krzyk.png' : pose.eyes === 'closed' || pose.eyes === 'happy' ? 'cialo-mrugniecie.png' : 'cialo.png'
-  blit(ctx, images?.[pearFile(id, mien)] ?? art.body, -PAD, -PAD)
+  blit(ctx, images?.[pearFile(id, mien)] ?? (pose.festive ? art.bare : art.body), -PAD, -PAD)
   if (front) moved(ctx, 0, -bob, boots)
   if (near) blit(ctx, near, -PAD, -PAD)
   else arm(ctx, art, 32, 25, 37.5, 28)
@@ -237,7 +274,6 @@ export function drawPear(ctx: Ctx, id: PearId, x: number, y: number, pose: Pose 
     ctx.translate(glide(ctx, x) + MID * 2, glide(ctx, y))
     ctx.scale(-1, 1)
   } else ctx.translate(glide(ctx, x), glide(ctx, y))
-  if (id !== 'bozek' && heroic(id)) drawHero(ctx, id, pose)
-  else paint(ctx, id, pose)
+  paint(ctx, id, pose)
   ctx.restore()
 }

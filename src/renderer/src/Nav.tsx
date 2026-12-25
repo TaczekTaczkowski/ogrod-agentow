@@ -9,7 +9,7 @@ import { UsagePanel } from './Usage'
 
 export type Screen = 'garden' | 'planet' | 'galaxy' | 'heaven'
 
-const TITLES: Record<Screen, string> = { garden: 'Ogród', planet: 'Wybierz ogród', galaxy: 'Galaktyka skilli', heaven: GOD_NAME }
+const TITLES: Record<Screen, string> = { garden: 'Ogród', planet: 'Układ projektów', galaxy: 'Galaktyka skilli', heaven: GOD_NAME }
 
 interface Props {
   state: AppState

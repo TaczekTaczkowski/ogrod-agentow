@@ -21,8 +21,7 @@ export type Seat = (typeof ORDER)[number]
 /** Lewy górny róg gruszki siedzącej na każdym miejscu, w jednostkach sceny. */
 export function seats(w: number, h: number, planted: boolean): Record<Seat, { x: number; y: number }> {
   const taken = ORDER.filter((seat) => planted || seat !== 'pestka')
-  // Bohaterowie są szerocy, więc skrajni siedzą przy rogach stołu
-  const pitch = Math.max(Math.min(27, w / taken.length), (TABLE.w - 8) / taken.length)
+  const pitch = (TABLE.w - 8) / taken.length
   const place = (seat: Seat) => ({ x: snap(w / 2 + (taken.indexOf(seat) - (taken.length - 1) / 2) * pitch - 24.4), y: h - UNDER - 62 })
   return { klapsa: place('klapsa'), faworytka: place('faworytka'), gosc: place('gosc'), pestka: place('pestka'), lukasowka: place('lukasowka'), konferencja: place('konferencja') }
 }

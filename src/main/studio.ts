@@ -44,15 +44,19 @@ const QUESTIONS: Record<string, string> = {
   upload_image: 'Chce wysłać obrazki na Twoje konto Roblox:'
 }
 
-/** Pełna treść zgody. Kod jest pokazany tak, jak został napisany, a nie w jednej linii. */
+/** Parametry narzędzia w całości. Kod jest pokazany tak, jak został napisany, a nie w jednej linii. */
+export const spell = (input: Record<string, unknown>): string =>
+  Object.entries(input)
+    .map(([key, value]) => {
+      const words = typeof value === 'string' ? value : JSON.stringify(value, null, 2).replace(/\\[\\nt]/g, (sign) => (sign === '\\n' ? '\n' : sign === '\\t' ? '  ' : sign))
+      return words.includes('\n') ? `${key}:\n${words}` : `${key}: ${words}`
+    })
+    .join('\n\n')
+
 export function describeStudio(tool: string, input: Record<string, unknown>): Omit<Ask, 'id'> {
   const name = tool.slice(STUDIO_TOOLS.length)
-  const detail = Object.entries(input).map(([key, value]) => {
-    const words = typeof value === 'string' ? value : JSON.stringify(value, null, 2).replace(/\\[\\nt]/g, (sign) => (sign === '\\n' ? '\n' : sign === '\\t' ? '  ' : sign))
-    return words.includes('\n') ? `${key}:\n${words}` : `${key}: ${words}`
-  })
   const routine = (WORKS.has(name) || name.startsWith('generate_')) && !(name === 'execute_luau' && LUAU_SENDS.test(JSON.stringify(input)))
-  return { question: QUESTIONS[name] ?? `Chce użyć w Roblox Studio narzędzia ${name}:`, detail: detail.join('\n\n') || name, ...(routine ? { notForGod: true } : { manual: true }) }
+  return { question: QUESTIONS[name] ?? `Chce użyć w Roblox Studio narzędzia ${name}:`, detail: spell(input) || name, ...(routine ? { notForGod: true } : { manual: true }) }
 }
 
 export const STUDIO_NOTE = `Ten ogród to gra na Roblox. Masz połączenie z Roblox Studio, które jest otwarte na komputerze użytkownika.

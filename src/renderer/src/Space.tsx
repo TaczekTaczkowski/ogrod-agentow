@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { AGENT_IDS, AGENT_NAMES, type AppState, type GardenInfo, type Offer, type Repo, type Brief, type World } from '../../shared/types'
+import { AGENT_IDS, AGENT_NAMES, WORLDS, type AppState, type GardenInfo, type Offer, type Repo, type Brief, type World } from '../../shared/types'
 import { Icon } from './Icon'
+import { BlockbenchCheck } from './Blockbench'
 import { StudioCheck } from './Studio'
-import { GalaxyScene, neighborSpot, PlanetScene, planetSpots, repoSpots } from './world/space'
+import { GalaxyScene, neighborsOf, neighborSpot, PlanetScene, planetSpots, repoSpots } from './world/space'
 
 /** Podłącza scenę do płótna i pilnuje rozmiaru okna. */
 export function useScene<T extends { resize(width: number, height: number): void; destroy(): void }>(create: (canvas: HTMLCanvasElement) => T): {
@@ -53,7 +54,18 @@ const QUESTIONS: Record<World, { kinds: string[] } & Record<'what' | 'who' | 'fi
     what: ['Co budujesz?', 'Np. tor przeszkód w wulkanie'],
     who: ['Dla kogo?', 'Np. dla początkujących graczy'],
     first: ['Co gracz robi przez pierwszą minutę?', 'Np. trzy łatwe skoki']
+  },
+  blockbench: {
+    kinds: ['Postać', 'Zwierzę', 'Przedmiot', 'Budynek', 'Pojazd'],
+    what: ['Co modelujemy?', 'Np. smok z klocków'],
+    who: ['Do czego?', 'Np. do gry na Roblox albo Minecraft'],
+    first: ['Co ma być gotowe najpierw?', 'Np. sam kształt, bez tekstur']
   }
+}
+const TEXTS: Record<World, { planet: string; add: string; form: string; place: (root: string) => string }> = {
+  zwykly: { planet: 'Planeta projektów', add: '+ Nowy ogród', form: 'Nowy ogród', place: (root) => `Powstanie folder w ${root}` },
+  roblox: { planet: 'Planeta Roblox', add: '+ Nowa gra', form: 'Nowa gra', place: (root) => `Powstanie folder na notatki i kopie w ${root}. Sama gra jest w Roblox Studio.` },
+  blockbench: { planet: 'Planeta Blockbench', add: '+ Nowy model', form: 'Nowy model', place: (root) => `Powstanie folder na modele w ${root}. Buduje je Pablo w Blockbenchu.` }
 }
 
 /** Tyle drzew mieści się wygodnie na jednej planecie. */
@@ -71,11 +83,9 @@ export function PlanetScreen({ state, extras, guest, onEnter, onPlan }: { state:
   const all = useMemo(() => state.gardens.filter((garden) => garden.world === world), [state.gardens, world])
   const pages = Math.ceil(Math.max(1, all.length) / PAGE)
   const [page, setPage] = useState(() => Math.max(0, Math.floor(all.findIndex((garden) => garden.path === state.active) / PAGE)))
-  const other: World = world === 'zwykly' ? 'roblox' : 'zwykly'
-  const next = neighborSpot(size.width, size.height)
   const first = Math.min(page, pages - 1) * PAGE
   const gardens = useMemo(() => all.slice(first, first + PAGE), [all, first])
-  const spots = planetSpots(size.width, size.height, gardens.length + 1)
+  const spots = planetSpots(size.width, size.height, gardens.length + 1, world)
 
   useEffect(() => {
     scene.current?.update(
@@ -85,8 +95,8 @@ export function PlanetScreen({ state, extras, guest, onEnter, onPlan }: { state:
     )
   }, [scene, gardens, state.active, hovered, world])
 
-  function fly() {
-    setWorld(other)
+  function fly(target: World) {
+    setWorld(target)
     setPage(0)
     setHovered(-1)
     setNaming(false)
@@ -119,29 +129,40 @@ export function PlanetScreen({ state, extras, guest, onEnter, onPlan }: { state:
         <div className="topbar-side">
           <div className="topbar-line">
             {extras}
-            <h1 title={state.root}>{world === 'roblox' ? 'Planeta Roblox' : 'Wybierz ogród'}</h1>
+            <h1 title={state.root}>Układ projektów</h1>
           </div>
-          {world === 'roblox' && <StudioCheck busy={all.some((garden) => garden.working > 0)} />}
+          {world === 'blockbench' && <BlockbenchCheck fold />}
+          {world === 'roblox' && <StudioCheck fold busy={all.some((garden) => garden.working > 0)} />}
+          {pages > 1 && (
+            <div className="pages">
+              <button className="pb light" disabled={first === 0} onClick={() => setPage(first / PAGE - 1)}>
+                Poprzednie
+              </button>
+              <button className="pb light" disabled={first + PAGE >= all.length} onClick={() => setPage(first / PAGE + 1)}>
+                Następne
+              </button>
+            </div>
+          )}
         </div>
       </header>
       {spots.map((spot, index) => {
         const garden = gardens[index] as GardenInfo | undefined
         const hover = { onPointerEnter: () => setHovered(index), onPointerLeave: () => setHovered(-1) }
         return (
-          <div key={garden?.path ?? 'new'} {...hover}>
+          <div key={garden?.path ?? `new ${world}`} className="planet-spot" {...hover}>
             <div className="planet-tree" style={{ left: spot.x, top: spot.y }} onClick={() => void enter(index)} />
-            <div className="planet-label" style={{ left: Math.min(Math.max(spot.labelX, 105), size.width - 105), top: spot.labelY }}>
+            <div className="planet-label" style={{ left: Math.min(Math.max(spot.labelX, 105), size.width - 105), top: Math.max(spot.labelY, 32) }}>
               <button
                 className={`pb planet-name ${garden ? '' : 'dark'}`}
-                data-theme={garden?.theme}
+                data-asks={(garden && garden.asks > 0) || undefined}
                 aria-current={garden ? garden.path === state.active : undefined}
                 title={garden && `${garden.path}${state.gardens.indexOf(garden) < 9 ? `, skrót: Ctrl+${state.gardens.indexOf(garden) + 1}` : ''}`}
                 onFocus={() => setHovered(index)}
                 onBlur={() => setHovered(-1)}
                 onClick={() => void enter(index)}
               >
-                <span>{garden ? garden.name : world === 'roblox' ? '+ Nowa gra' : '+ Nowy ogród'}</span>
-                <small>{garden ? gardenStatus(garden) : world === 'roblox' ? 'Projekt Roblox' : 'Nowy projekt'}</small>
+                <span>{garden ? garden.name : TEXTS[world].add}</span>
+                {garden && (garden.asks > 0 || garden.working > 0) && <small>{gardenStatus(garden)}</small>}
               </button>
               {garden && (
                 <button
@@ -158,24 +179,24 @@ export function PlanetScreen({ state, extras, guest, onEnter, onPlan }: { state:
           </div>
         )
       })}
-      <button className="pb planet-name neighbor" style={{ left: next.x, top: next.y + next.r + 8 }} onClick={fly}>
-        <span>{other === 'roblox' ? 'Planeta Roblox' : 'Planeta projektów'}</span>
-        <small>Ogrody: {state.gardens.length - all.length}</small>
-      </button>
-      <div className="neighbor-globe" style={{ left: next.x, top: next.y, width: next.r * 2, height: next.r * 2 }} onClick={fly} />
-      {pages > 1 && (
-        <div className="pages">
-          <button className="pb light" disabled={first === 0} onClick={() => setPage(first / PAGE - 1)}>
-            Poprzednie
-          </button>
-          <button className="pb light" disabled={first + PAGE >= all.length} onClick={() => setPage(first / PAGE + 1)}>
-            Następne
-          </button>
-        </div>
-      )}
+      {neighborsOf(world).map((other, index) => {
+        const next = neighborSpot(size.width, size.height, index)
+        return <div key={index} className="neighbor-globe" title={TEXTS[other].planet} style={{ left: next.x, top: next.y, width: next.r * 2.4, height: next.r * 2.4 }} onClick={() => fly(other)} />
+      })}
+      <nav className="worlds" aria-label="Planety">
+        {WORLDS.map((other) => {
+          const waits = other !== world && state.gardens.some((garden) => garden.world === other && garden.asks > 0)
+          return (
+            <button key={other} className="pb" aria-current={other === world || undefined} title={waits ? 'Ktoś tu czeka na zgodę' : undefined} onClick={() => other !== world && fly(other)}>
+              {TEXTS[other].planet}
+              {waits && <i aria-label="czeka na zgodę">!</i>}
+            </button>
+          )
+        })}
+      </nav>
       {naming && (
         <form className="pb naming" onSubmit={(event) => void create(event)} onKeyDown={(event) => event.key === 'Escape' && (event.stopPropagation(), setNaming(false))}>
-          <h2>{world === 'roblox' ? 'Nowa gra' : 'Nowy ogród'}</h2>
+          <h2>{TEXTS[world].form}</h2>
           <input className="pb" autoFocus aria-label="Nazwa projektu" placeholder="Nazwa projektu" maxLength={60} value={name} onChange={(event) => setName(event.target.value)} />
           <p className="hint">Odpowiedz, a Gruszko BÓG ułoży plan do zatwierdzenia. Możesz też zostawić puste.</p>
           <div className="kinds" role="group" aria-label="Rodzaj">
@@ -191,7 +212,7 @@ export function PlanetScreen({ state, extras, guest, onEnter, onPlan }: { state:
               <input className="pb" placeholder={ask[key][1]} maxLength={key === 'who' ? 300 : 600} value={brief[key]} onChange={(event) => setBrief({ ...brief, [key]: event.target.value })} />
             </label>
           ))}
-          <p className="hint" role={error ? 'alert' : undefined}>{error || (world === 'roblox' ? `Powstanie folder na notatki i kopie w ${state.root}. Sama gra jest w Roblox Studio.` : `Powstanie folder w ${state.root}`)}</p>
+          <p className="hint" role={error ? 'alert' : undefined}>{error || TEXTS[world].place(state.root)}</p>
           <div className="naming-actions">
             <button className="pb dark" type="submit" disabled={!name.trim()}>
               {planned ? 'Zasadź i ułóż plan' : 'Zasadź'}

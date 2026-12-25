@@ -141,7 +141,7 @@ button:disabled:active { transform: none; }
 .tag {
   z-index: 1; /* tabliczka jest zawsze nad polem sąsiada */
   position: absolute;
-  left: var(--feet, 50%); /* pod stopami gruszki, a nie pod taczką */
+  left: 50%;
   bottom: 12.8px;
   transform: translateX(round(-50%, 0.8px));
   background: #fffaea;
@@ -296,7 +296,7 @@ button:disabled:active { transform: none; }
 
 .composer { display: flex; flex-direction: column; gap: 8px; }
 .composer-row { display: flex; gap: 9.6px; padding: 1.6px; }
-.composer input {
+.composer input:not([type]) {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 44px;
@@ -305,6 +305,12 @@ button:disabled:active { transform: none; }
   background: #fffaea;
 }
 .composer button { flex: none; width: 44px; padding: 0; display: grid; place-items: center; }
+.composer[data-over] .composer-row { outline: 1.6px dashed #7d4c2e; outline-offset: 4px; }
+.attachments { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 1.6px; list-style: none; max-height: 132px; overflow-y: auto; }
+.attachments li { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 32px; box-sizing: border-box; padding: 0 0 0 8px; background: #fffaea; }
+.attachments img { flex: none; width: 24px; height: 24px; object-fit: cover; }
+.attachments span { min-width: 0; max-width: 176px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer .attachments button { width: 32px; height: 32px; border: 0; background: transparent; color: inherit; cursor: pointer; }
 .hint { color: #7d4c2e; overflow-wrap: anywhere; }
 
 /* Kosmos: planeta i galaktyka */
@@ -319,16 +325,17 @@ button:disabled:active { transform: none; }
 }
 .planet-tree { position: absolute; width: 150.4px; height: 169.6px; transform: translate(round(-50%, 0.8px), round(-50%, 0.8px)); cursor: pointer; }
 .planet-label { position: absolute; z-index: 2; transform: translate(round(-50%, 0.8px), round(-50%, 0.8px)); }
-.planet-name { display: block; width: 176px; padding: 3.2px 8px 4.8px; background: #fffaea; }
+.planet-name { display: block; min-width: 88px; max-width: 176px; padding: 4px 12px 6px; background: #fffaea; }
 .planet-name.dark { background: #2f6b38; }
-.planet-name[data-theme='0'] { background: #cdeffa; }
-.planet-name[data-theme='1'] { background: #ffd9bf; }
-.planet-name[data-theme='2'] { background: #9be3d8; }
+.planet-name[data-asks] { background: #ffe391; }
+/* Podpisy czekają, aż planeta dojedzie, i pojawiają się razem */
+.planet-spot { transition: opacity 180ms var(--out) 280ms, visibility 0s 280ms; }
 .planet-name[aria-current='true'] { outline: 3.2px solid #ffe391; outline-offset: 3.2px; }
 .planet-name span, .planet-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .space button:focus-visible, .space input:focus-visible { outline-color: #ffe391; }
-.planet-remove { position: absolute; top: -10px; right: -10px; width: 26px; height: 26px; padding: 0; border-radius: 3.2px; line-height: 1; background: #c94c3a; color: #fffaea; }
+.planet-remove { opacity: 0; transition: opacity 120ms var(--out); position: absolute; top: -10px; right: -10px; width: 26px; height: 26px; padding: 0; border-radius: 3.2px; line-height: 1; background: #c94c3a; color: #fffaea; }
 
+.planet-spot:hover .planet-remove, .planet-spot:focus-within .planet-remove { opacity: 1; }
 .galaxy { display: flex; flex-wrap: wrap; }
 .galaxy-sky { position: relative; flex: 1 1 419.2px; min-width: 0; min-height: 620.8px; }
 .galaxy-search { display: flex; flex-wrap: wrap; gap: 14.4px; }
@@ -365,7 +372,7 @@ button:disabled:active { transform: none; }
 .offer small { color: #7d4c2e; }
 .offer button { flex: none; width: 33.6px; height: 33.6px; padding: 0; display: grid; place-items: center; }
 
-.pages { position: absolute; left: 50%; bottom: 19.2px; z-index: 2; transform: translateX(round(-50%, 0.8px)); display: flex; gap: 14.4px; }
+.pages { display: flex; gap: 8px; pointer-events: auto; }
 .pages button { min-height: 35.2px; padding: 0 14.4px; }
 .naming { position: absolute; left: 50%; top: 50%; z-index: 4; transform: translate(round(-50%, 0.8px), round(-50%, 0.8px)); width: 329.6px; max-width: calc(100% - 40px); box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 12.8px; background: #fffaea; }
 .naming h2 { font-size: var(--title); line-height: 1.2; }
@@ -382,12 +389,17 @@ button:disabled:active { transform: none; }
 .naming-actions { display: flex; flex-wrap: wrap; gap: 9.6px; }
 .naming-actions button { min-height: 35.2px; padding: 0 12.8px; }
 
-.neighbor { position: absolute; z-index: 2; transform: translateX(round(-50%, 0.8px)); }
+.worlds { position: absolute; left: 50%; bottom: 20px; z-index: 3; transform: translateX(round(-50%, 0.8px)); display: flex; gap: 16px; }
+.worlds button { position: relative; min-height: 36px; padding: 0 16px; white-space: nowrap; background: #17495a; color: #fffaea; cursor: pointer; }
+.worlds button[aria-current] { background: #fffaea; color: #3a2117; cursor: default; outline: 3.2px solid #ffe391; outline-offset: 3.2px; }
+.worlds i { position: absolute; top: -8px; right: -8px; width: 20px; font-style: normal; text-align: center; line-height: 20px; background: #c94c3a; color: #fffaea; }
+.fold { pointer-events: auto; }
+.fold > button { min-height: 32px; padding: 0 12px; }
 .neighbor-globe { position: absolute; z-index: 1; border-radius: 50%; corner-shape: round; transform: translate(-50%, -50%); cursor: pointer; }
 .studio { width: 329.6px; max-width: calc(100vw - 40px); box-sizing: border-box; margin-top: 9.6px; padding: 9.6px 12.8px; display: flex; flex-direction: column; align-items: flex-start; gap: 9.6px; background: #fffaea; color: #3a2117; pointer-events: auto; }
 .studio button { min-height: 32px; padding: 0 9.6px; }
 .roblox-login { padding: 9.6px 12.8px 12.8px; display: flex; flex-direction: column; gap: 9.6px; background: #fdf0d0; }
-.roblox-login ol { margin: 0; padding-left: 20px; }
+.roblox-login ol, .steps { margin: 0; padding-left: 20px; }
 .roblox-login code { font: inherit; overflow-wrap: anywhere; user-select: text; background: #ffe391; }
 .roblox-login input { min-height: 35.2px; padding: 0 9.6px; background: #fffaea; }
 .accounts-panel { max-height: calc(100vh - 100px); overflow-y: auto; }
@@ -571,6 +583,7 @@ div.screen-empty { display: flex; flex-direction: column; gap: 9.6px; max-height
   .toasts .notice-card { opacity: 0; translate: -24px 0; }
   .message, .kit > :not(.kinds), .studio-kit > .studio { opacity: 0; translate: 0 6px; }
   .ask, .garden-foot .waiting { opacity: 0; translate: 0 12px; }
+  .planet-spot { opacity: 0; visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { .accounts-panel, .naming, .pal-panel, .toasts .notice-card, .message, .ask, .kit > :not(.kinds), .studio-kit > .studio, .garden-foot .waiting { transition-property: opacity; } .limit-track i, button.pb { transition: none; } }
 /* Kilka krótkich faktów w jednej linii, rozdzielonych odstępem */

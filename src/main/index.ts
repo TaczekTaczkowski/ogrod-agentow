@@ -1,12 +1,15 @@
 import { existsSync, rmSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { getSessionInfo, query } from '@anthropic-ai/claude-agent-sdk'
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, shell, type IpcMainInvokeEvent, type NativeImage } from 'electron'
-import { AGENT_IDS, CALENDAR_DAYS, GOD_ID, GOD_MODES, MEETING_WISHES, OFFICE_ID, STUDIO_JOBS, TREE_ID, isRead, type ActorId, type AgentId, type Area, type Brief, type Layout, type Notice, type OpenTarget, type Perch, type PublishPlan, type Result, type StudioStatus, type World } from '../shared/types'
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, shell, type IpcMainInvokeEvent, type NativeImage } from 'electron'
+import { AGENT_IDS, BLOCKBENCH_PLUGIN, CALENDAR_DAYS, GOD_ID, GOD_MODES, MEETING_WISHES, OFFICE_ID, STUDIO_JOBS, TREE_ID, UPLOADS, WORLDS, isRead, type ActorId, type AgentId, type Area, type Brief, type Layout, type Notice, type OpenTarget, type Perch, type PublishPlan, type Result, type StudioStatus, type World, type Upload } from '../shared/types'
 import type { PackSource } from '../shared/packs'
 import { connectAccount, openTerminal, readAccounts } from './accounts'
 import { Roblox } from './roblox'
+import { blockbenchStatus } from './blockbench'
+import { photo } from './photo'
 import { studioStatus } from './studio'
+import type { Incoming } from './uploads'
 import { Vercel } from './vercel'
 import { planOnlyEnv } from './env'
 import { Friendly } from './github'
@@ -238,8 +241,9 @@ const agentId = (value: unknown): AgentId => {
 }
 
 const readWorld = (value: unknown): World => {
-  if (value !== 'zwykly' && value !== 'roblox') throw new Error('Nieznana planeta')
-  return value
+  const world = WORLDS.find((known) => known === value)
+  if (!world) throw new Error('Nieznana planeta')
+  return world
 }
 
 const readBrief = (value: unknown): Brief | null => {
@@ -248,6 +252,17 @@ const readBrief = (value: unknown): Brief | null => {
   const line = (part: unknown, most: number) => text(part).trim().slice(0, most)
   const brief = { kind: line(kind, 60), what: line(what, 600), who: line(who, 300), first: line(first, 600) }
   return brief.what ? brief : null
+}
+
+const readUploads = (value: unknown): Incoming[] => {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || !value.every((file) => typeof file?.name === 'string' && file.data instanceof Uint8Array)) throw new Error('Złe załączniki')
+  const files = value as Upload[]
+  if (files.length > UPLOADS.count || files.some((file) => file.data.length > UPLOADS.size) || files.reduce((sum, file) => sum + file.data.length, 0) > UPLOADS.total) throw new Friendly('Za dużo plików naraz. Wyślij je w kilku wiadomościach.')
+  return files.map(({ name, data }) => {
+    const bytes = Buffer.from(data)
+    return { name, data: bytes, picture: photo(bytes) }
+  })
 }
 
 const readArea = (value: unknown): Area | null => {
@@ -312,7 +327,12 @@ handle('accounts:connect', (id) => {
 handle('garden:get', () => keeper.getState())
 handle('garden:select', (path) => keeper.selectGarden(text(path)))
 handle('garden:remove', (path) => keeper.removeGarden(text(path)))
-handle('garden:send', (id, message) => keeper.send(actorId(id), text(message)))
+handle('garden:send', (id, message, files) =>
+  attempt(() => {
+    keeper.send(actorId(id), text(message), readUploads(files))
+    return null
+  })
+)
 handle('garden:answer', (askId, answer) => keeper.answer(text(askId), typeof answer === 'number' ? answer : answer === true))
 handle('garden:stop', (id) => keeper.stop(actorId(id)))
 handle('god:mode', (value) => {
@@ -433,6 +453,8 @@ handle('galaxy:remove', (id) =>
     return null
   })
 )
+handle('blockbench:status', () => blockbenchStatus())
+handle('blockbench:copy', () => clipboard.writeText(BLOCKBENCH_PLUGIN))
 handle('roblox:job', (value) =>
   attempt(() => {
     const job = STUDIO_JOBS.find((known) => known === value)

@@ -1,7 +1,7 @@
-import type { World } from '../../../shared/types'
+import { WORLDS, type World } from '../../../shared/types'
 import { MINI_H, miniAsh } from './ash'
 import { emote } from './jobs'
-import { gleam, own, sleek, stamp, within } from './prop'
+import { gleam, own, within } from './prop'
 import { density, fluid, onSkin, remember, sizeOf } from './skin'
 import { blit, box, disc, gradient, fine, fit, INK, layer, pen, line, mix, noise, outlined, RES, SCALE, snap, tint, type Ctx, PX, due, glide, moved, zoomOf } from './pixel'
 
@@ -196,7 +196,7 @@ interface Ball {
   draw(ctx: Ctx, x: number, y: number, turn: number): void
 }
 
-/** Planeta ze zdjęciową mapą z paczki, z gładkim światłem i cieniem nocy. */
+/** Planeta z mapą. Zdjęcie z paczki ma gładkie światło i cień nocy, a flat trzy płaskie tony, jak planeta projektów. */
 class Orb implements Ball {
   private readonly target: Ctx
   private readonly image: ImageData
@@ -209,7 +209,7 @@ class Orb implements Ball {
   private readonly edge: Uint8Array
   private readonly wide: number
 
-  constructor(readonly radius: number, map: HTMLCanvasElement, dense: number) {
+  constructor(readonly radius: number, map: HTMLCanvasElement, dense: number, flat = false) {
     this.target = layer(radius * 2, radius * 2, RES, Math.min(2, dense))
     const { width: size } = this.target.canvas
     this.wide = map.width
@@ -229,7 +229,9 @@ class Orb implements Ball {
         at.push(y * size + x)
         u.push(Math.floor((Math.atan2(nx, nz) / (Math.PI * 2) + 1) * this.wide) % this.wide)
         row.push(Math.min(map.height - 1, Math.floor((Math.asin(Math.max(-1, Math.min(1, ny))) / Math.PI + 0.5) * map.height)) * this.wide)
-        light.push(Math.round((0.035 + 1.25 * lit ** 0.9) * 256))
+        // Te same progi i ta sama kratka co w Globe
+        const level = (nx * -0.5 + ny * -0.55 + nz * 0.67) * 2.6 + 0.35 + ((x + y) % 2 - 0.5) * 0.12
+        light.push(Math.round((flat ? (level < 1 ? 0.6 : level < 2 ? 0.94 : 1.2) : 0.035 + 1.25 * lit ** 0.9) * 256))
         edge.push(Math.round(cover * 255))
       }
     }
@@ -286,6 +288,9 @@ export interface PlanetSpot {
   y: number
   labelX: number
   labelY: number
+  /** Miejsce korzeni i kierunek, w którym rośnie drzewo. */
+  footX: number
+  footY: number
   angle: number
 }
 
@@ -295,8 +300,29 @@ const planetGeometry = (width: number, height: number) => {
   return { cx: w / 2, cy: h * 0.62, radius }
 }
 
+/** Drzewa na trzech bokach kwadratowej planety: jedno albo dwa na górze, reszta po równo z lewej i prawej. */
+function squareSpots(width: number, height: number, count: number): PlanetSpot[] {
+  const { cx, cy, radius } = planetGeometry(width, height)
+  const top = count % 2 ? 1 : 2
+  const flank = (count - top) / 2
+  // W wąskim oknie dwa górne podpisy ustępują tytułowi ekranu
+  const aside = top === 2 && width < 1250 ? 0.35 : 0
+  return Array.from({ length: count }, (_, i) => {
+    const side = i < flank ? -1 : i < flank + top ? 0 : 1
+    // Od środka boku, w stronę zgodną z ruchem wskazówek zegara. Boki zostawiają wolny dół na sąsiednie planety.
+    const along = side ? ((side < 0 ? flank - 1 - i : i - flank - top) + 0.5) * Math.min(1.7 / flank, 0.9) - 1 : (i - flank - (top - 1) / 2) * 1.1 + aside
+    const angle = (side * Math.PI) / 2
+    const at = (distance: number) => (side ? [(cx + side * distance) * SCALE, (cy + along * radius) * SCALE] : [(cx + along * radius) * SCALE, (cy - distance) * SCALE])
+    const [x, y] = at(radius + 20)
+    const [labelX, labelY] = at(radius + MINI_H + 7 + Math.abs(side) * 16)
+    const [footX, footY] = at(radius - 1)
+    return { x, y, labelX, labelY, footX, footY, angle }
+  })
+}
+
 /** Rozstawia drzewa wokół planety. Ostatnie miejsce jest na nową sadzonkę. */
-export function planetSpots(width: number, height: number, count: number): PlanetSpot[] {
+export function planetSpots(width: number, height: number, count: number, world: World): PlanetSpot[] {
+  if (world === 'blockbench') return squareSpots(width, height, count)
   const { cx, cy, radius } = planetGeometry(width, height)
   const step = Math.min(48, 310 / count)
   return Array.from({ length: count }, (_, i) => {
@@ -304,174 +330,381 @@ export function planetSpots(width: number, height: number, count: number): Plane
     const at = (distance: number) => [(cx + Math.sin(angle) * distance) * SCALE, (cy - Math.cos(angle) * distance) * SCALE]
     const [x, y] = at(radius + 20)
     const [labelX, labelY] = at(radius + MINI_H + 7 + Math.abs(Math.sin(angle)) * 16)
-    return { x, y, labelX, labelY, angle }
+    const [footX, footY] = at(radius - 1)
+    return { x, y, labelX, labelY, footX, footY, angle }
   })
 }
 
-/** Druga planeta, mniejsza, w lewym dolnym rogu. W pikselach ekranu. */
-export function neighborSpot(width: number, height: number): RepoSpot {
+/** Planety czekające na orbicie: poprzednia z lewej, następna z prawej. */
+export const neighborsOf = (world: World): World[] => [WORLDS.length - 1, 1].map((step) => WORLDS[(WORLDS.indexOf(world) + step) % WORLDS.length])
+
+/** Czekające planety stoją w dolnych rogach. W pikselach ekranu. */
+export function neighborSpot(width: number, height: number, index: number): RepoSpot {
   const r = Math.max(9, Math.min(15, width / SCALE / 18)) * SCALE
-  return { x: Math.max(r + 48, 100), y: height - r - 84, r }
+  const x = Math.max(r + 48, 100)
+  return { x: index ? width - x : x, y: height - r - 40, r }
+}
+
+/** Miejsce na orbicie. away: 0 z przodu, 1 i -1 w rogach, 1,5 za planetą na środku. small: 0 duża, 1 mała. */
+function orbit(width: number, height: number, away: number): { x: number; y: number; radius: number; small: number } {
+  const { cx, cy, radius } = planetGeometry(width, height)
+  const corner = neighborSpot(width, height, 1)
+  const angle = (away * Math.PI * 2) / 3
+  const small = Math.min(1, (1 - Math.cos(angle)) / 1.5)
+  const reach = (corner.x / SCALE - cx) / Math.sin((Math.PI * 2) / 3)
+  const now = radius + (corner.r / SCALE - radius) * small
+  // Duża planeta nie wyjeżdża w locie poza okno
+  const room = Math.max(0, cx - now - 6)
+  return { x: cx + Math.max(-room, Math.min(room, Math.sin(angle) * reach)), y: cy + (corner.y / SCALE - cy) * small, radius: now, small }
 }
 
 let bricks: HTMLCanvasElement | null = null
 
-/** Mapa planety Roblox: równe klocki z wypustkami. */
+/** Mapa planety Roblox: ląd i morze z płytek, a wokół równika tor przeszkód z platform. */
 function brickMap(): HTMLCanvasElement {
   if (bricks) return bricks
   const map = document.createElement('canvas')
   ;[map.width, map.height] = [1024, 512]
   const c = map.getContext('2d')!
   const size = 32
-  const cell = (x: number, y: number, color: string) => {
-    c.fillStyle = mix(color, '#000000', 0.3)
-    c.fillRect(x, y, size, size)
-    c.fillStyle = color
-    c.fillRect(x, y, size - 3, size - 3)
-    for (const [tone, d] of [[mix(color, '#000000', 0.25), 1.5], [mix(color, '#ffffff', 0.28), -1]] as const) {
-      c.fillStyle = tone
-      c.beginPath()
-      c.arc(x + size / 2 - 1 + d, y + size / 2 - 1 + d, 8.5, 0, Math.PI * 2)
-      c.fill()
+  const plate = (color: string, x: number, y: number, wide = 1) => {
+    const [px, py] = [x * size, y * size]
+    c.fillStyle = tint(mix(color, INK, 0.3))
+    c.fillRect(px, py, size * wide, size)
+    c.fillStyle = tint(color)
+    c.fillRect(px, py, size * wide - 3, size - 3)
+    for (let i = 0; i < wide; i++) {
+      for (const [tone, d, r] of [[mix(color, INK, 0.22), 2, 8], [mix(color, '#fffaea', 0.3), 0, 8]] as const) {
+        c.fillStyle = tint(tone)
+        c.beginPath()
+        c.arc(px + (i + 0.5) * size - 1.5 + d, py + size / 2 - 1.5 + d, r, 0, Math.PI * 2)
+        c.fill()
+      }
     }
   }
   for (let y = 0; y < 16; y++) {
     for (let x = 0; x < 32; x++) {
       const [a, v] = [(x / 32) * Math.PI * 2, y / 16]
-      const land = Math.sin(a * 2 + Math.sin(v * 9) * 1.6 + 1) + Math.sin(a * 3 - v * 11 + 2) * 0.8
-      const luck = noise(x * 7.3 + y * 31.7)
-      const color = y < 1 || y > 14 ? '#f3f1ea' : land > 0.35 ? (luck > 0.86 ? '#ffcb47' : luck > 0.74 ? '#ef6a50' : luck > 0.4 ? '#76bd4a' : '#4a9640') : luck > 0.5 ? '#3f8fd0' : '#57aee0'
-      cell(x * size, y * size, tint(color))
+      const land = Math.sin(a * 2 + Math.sin(v * 9) * 1.2 + 1) + Math.sin(a * 3 - v * 8 + 2) * 0.7
+      plate(y < 1 || y > 14 ? '#fffaea' : land > 1.1 ? '#4a9640' : land > 0.35 ? '#76bd4a' : land > 0.1 ? '#e6c48a' : land > -0.8 ? '#57aee0' : '#3a7fb8', x, y)
     }
   }
+  // Platformy po trzy wypustki, z przerwą na skok, raz wyżej, raz niżej
+  for (let i = 0; i < 8; i++) plate(i % 2 ? '#ffcb47' : '#ef6a50', i * 4, 7 + (i % 2), 3)
   return (bricks = map)
 }
 
+/** Świat z klocków widziany z góry. Kropki to miejsca, których jeszcze nie zbudowano. */
+const BUILD = [
+  '=-sggggGggs-====',
+  '-sggtgGGGGgs-===',
+  '-sgggGrrrGgs--==',
+  'sggGGrwwrGtgs-==',
+  'sgtGrrwwrGggs-==',
+  'sggGGrrrGggs-===',
+  '-sggtGGGgts-====',
+  '=-sgg-gggs-===--',
+  '==-ss--ss-===-ss',
+  '====----====-sgg',
+  '=-s-=======-sgtg',
+  '-sgs-=====-sgGGg',
+  '-sgts-====-sgGr.',
+  '-sggs-=====-sg..',
+  '=-ss-=======-...',
+  '==--=======-....'
+]
+/** Wysokość, wierzch i bok klocka. */
+const BLOCKS: Record<string, [number, string, string]> = {
+  '=': [0, '#3a7fb8', '#2c5788'],
+  '-': [0, '#57aee0', '#3a7fb8'],
+  s: [0.7, '#e6c48a', '#a56c40'],
+  g: [1.2, '#76bd4a', '#7d4c2e'],
+  t: [2.6, '#2f8f4e', '#2f6b38'],
+  G: [2.2, '#a9d65c', '#7d4c2e'],
+  r: [3.4, '#a89a88', '#75675a'],
+  w: [4.4, '#fffaea', '#a89a88']
+}
+
+/** Planeta Blockbench: sześcian w budowie. Rysuje się raz, a ruszają się tylko dolatujące klocki. */
+class Cube implements Ball {
+  private readonly image: HTMLCanvasElement
+  /** Ta sama ściana bez obrysu, do obracanej kostki. W dziurze widać ziemię. */
+  private readonly face: HTMLCanvasElement
+  private readonly loose: HTMLCanvasElement[]
+  private readonly cell: number
+  /** Dzieli się na całe piksele gry, więc klocki nie mają szpar. */
+  private readonly pad = 8
+
+  constructor(readonly radius: number) {
+    const { pad } = this
+    const cell = (this.cell = (radius * 2) / BUILD.length)
+    const c = layer(radius * 2 + pad * 2, radius * 2 + pad * 2)
+    c.translate(pad, pad)
+    const kind = (x: number, y: number) => BUILD[y]?.[x] ?? '.'
+    const high = (x: number, y: number) => BLOCKS[kind(x, y)]?.[0] ?? 0
+    // Na skraju planety klocki nie wystają, żeby jej bok był prosty
+    const lift = (x: number, y: number) => (x && y ? high(x, y) : 0) * cell * 0.16
+    BUILD.forEach((row, y) =>
+      [...row].forEach((name, x) => {
+        const [px, py] = [x * cell, y * cell]
+        if (name === '.') {
+          // Grubość ściany widać tam, gdzie brakuje klocka
+          if (kind(x, y - 1) !== '.') box(c, '#5a3422', px, py, cell, cell * 0.4)
+          if (kind(x - 1, y) !== '.') box(c, '#5a3422', px, py, cell * 0.4, cell)
+          return
+        }
+        const [, face, side] = BLOCKS[name]
+        // Światło z lewej góry, w schodkach co klocek
+        const tone = (color: string) => (x + y < 8 ? mix(color, '#fffaea', 0.24) : x + y > 20 ? mix(color, INK, 0.3) : color)
+        const up = lift(x, y)
+        box(c, tone(side), px - up, py - up, cell + up, cell + up)
+        box(c, tone(face), px - up, py - up, cell, cell)
+        const [left, above] = [high(x - 1, y) - high(x, y), high(x, y - 1) - high(x, y)]
+        const wide = Math.min(0.6, left * 0.22) * cell
+        const tall = Math.min(0.6, above * 0.22) * cell
+        if (x && left > 0) box(c, tone(mix(face, INK, 0.28)), px - up, py - up, wide, cell)
+        if (y && above > 0) box(c, tone(mix(face, INK, 0.28)), px - up, py - up, cell, tall)
+        const shine = tone(mix(face, '#fffaea', 0.45))
+        if (left < 0) box(c, shine, px - up, py - up, PX, cell)
+        if (above < 0) box(c, shine, px - up, py - up, cell, PX)
+        // Fale: krótka kreska na co którymś klocku wody
+        if (name === '=' && noise(x * 5.3 + y * 17.9) > 0.8) box(c, tone('#57aee0'), px + cell * 0.25, py + cell * 0.5, cell * 0.5, PX)
+      })
+    )
+    this.image = outlined(c, INK, PX * 2)
+    const face = layer(radius * 2, radius * 2)
+    box(face, '#5a3422', 0, 0, radius * 2, radius * 2)
+    blit(face, c.canvas, -pad, -pad)
+    this.face = face.canvas
+    this.loose = ['g', 'G', 'r', 's'].map((name) => {
+      const [, face, side] = BLOCKS[name]
+      const b = layer(cell * 1.4 + 3, cell * 1.4 + 3)
+      box(b, side, 1.5, 1.5, cell * 1.3, cell * 1.3)
+      box(b, face, 1.5, 1.5, cell, cell)
+      box(b, mix(face, '#fffaea', 0.45), 1.5, 1.5, cell, PX)
+      return outlined(b, INK, PX)
+    })
+  }
+
+  /** Widok na wprost. ready: 0 klocki dopiero lecą, 1 są na miejscu. */
+  draw(ctx: Ctx, x: number, y: number, turn: number, ready = 1): void {
+    const { radius, cell, pad } = this
+    blit(ctx, this.image, x - radius - pad, y - radius - pad)
+    const places = [[14.2, 13.2], [15.6, 14.9], [13.2, 15.3], [16.6, 12.7]]
+    const far = (1 - ready) * cell * 3
+    ctxAlpha(ctx, ready, () =>
+      this.loose.forEach((block, i) => {
+        const [bx, by] = [x - radius + places[i][0] * cell, y - radius + places[i][1] * cell]
+        blit(ctx, block, bx + far, by + far + Math.sin(turn * 0.25 + i * 1.7) * cell * 0.22)
+      })
+    )
+  }
+
+  /** Sześcian obrócony w bok i pochylony, w bryle. radius: połowa krawędzi. */
+  spin(ctx: Ctx, x: number, y: number, radius: number, yaw: number, pitch: number): void {
+    const half = Math.ceil(radius * 1.8) + 2
+    const c = layer(half * 2, half * 2)
+    const [sin, cos, up, flat] = [Math.sin(yaw), Math.cos(yaw), Math.sin(pitch), Math.cos(pitch)]
+    const turn = ([px, py, pz]: number[]) => {
+      const [tx, tz] = [px * cos + pz * sin, pz * cos - px * sin]
+      return [tx, py * flat + tz * up, tz * flat - py * up]
+    }
+    const size = this.face.width
+    // Kierunek w prawo i w dół każdej ściany oraz kierunek, w który patrzy
+    const sides = [
+      [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+      [[0, 0, -1], [0, 1, 0], [1, 0, 0]],
+      [[-1, 0, 0], [0, 1, 0], [0, 0, -1]],
+      [[0, 0, 1], [0, 1, 0], [-1, 0, 0]],
+      [[1, 0, 0], [0, 0, 1], [0, -1, 0]]
+    ]
+    for (const side of sides) {
+      const [right, down, out] = side.map(turn)
+      if (out[2] < 0.01) continue
+      const k = (radius * 2) / size
+      c.save()
+      c.translate(half, half)
+      c.transform(right[0] * k, right[1] * k, down[0] * k, down[1] * k, (out[0] - right[0] - down[0]) * radius, (out[1] - right[1] - down[1]) * radius)
+      c.drawImage(this.face, 0, 0)
+      // To samo światło co na kulach: z lewej góry
+      const shade = 0.67 - (out[0] * -0.5 + out[1] * -0.55 + out[2] * 0.67)
+      c.globalAlpha = Math.min(0.5, Math.abs(shade) * (shade > 0 ? 0.6 : 0.9))
+      c.fillStyle = tint(shade > 0 ? INK : '#fffaea')
+      c.fillRect(0, 0, size, size)
+      c.restore()
+    }
+    blit(ctx, outlined(c, INK, PX * 2), x - half, y - half)
+  }
+}
+
+/** Jak szybko układ dojeżdża do wybranej planety. Bez przeskakiwania celu. */
+const PULL = 9
+
 export class PlanetScene extends Scene {
   private world: World = 'zwykly'
-  private trees: PlanetTree[] = []
+  /** Każda planeta zabiera swoje drzewa w drogę. */
+  private trees: Record<World, PlanetTree[]> = { zwykly: [], roblox: [], blockbench: [] }
   private hovered = -1
-  private globes = new Map<World, Ball>()
+  private globes = new Map<string, Ball>()
+  /** Obrót układu: numer planety z przodu. Rośnie bez końca, żeby obrót nie wracał naokoło. */
+  private at: number | null = null
+  private goal = 0
+  private speed = 0
+  private before = 0
+  private calm = 0
+  private yaw = 0.6
+  private ready = 0
 
   protected override forget(): void {
     this.globes.clear()
     bricks = null
   }
 
-  /** Planeta projektów ma kontynenty albo mapę z paczki, a planeta Roblox klocki. */
-  private ball(world: World, radius: number): Ball {
+  /** Planeta projektów ma kontynenty albo mapę z paczki, planeta Roblox klocki, a Blockbench jest sześcianem. */
+  private ball(world: World, radius: number, role: 'big' | 'small'): Ball {
     const size = snap(radius, RES)
-    const ready = this.globes.get(world)
+    const key = `${world}|${role}`
+    const ready = this.globes.get(key)
     if (ready?.radius === size) return ready
-    const map = own(world === 'roblox' ? 'kosmos/planeta-roblox.png' : 'kosmos/planeta.png') ?? (world === 'roblox' ? brickMap() : null)
-    const ball = map ? new Orb(size, map, this.ctx.dense ?? 1) : new Globe(size, ['#57aee0', '#8fd6f2', '#76bd4a', '#a9d65c', '#fffaea'], 2.4)
-    this.globes.set(world, ball)
+    const photo = world === 'blockbench' ? null : own(world === 'roblox' ? 'kosmos/planeta-roblox.png' : 'kosmos/planeta.png')
+    const map = photo ?? (world === 'roblox' ? brickMap() : null)
+    const ball = world === 'blockbench' ? new Cube(size) : map ? new Orb(size, map, this.ctx.dense ?? 1, !photo) : new Globe(size, ['#57aee0', '#8fd6f2', '#76bd4a', '#a9d65c', '#fffaea'], 2.4)
+    this.globes.set(key, ball)
     return ball
   }
 
   update(trees: PlanetTree[], hovered: number, world: World): void {
-    if (world !== this.world) this.globes.clear()
+    const index = WORLDS.indexOf(world)
+    if (this.at === null) this.at = this.goal = index
+    else {
+      // Krótszą drogą, licząc od ostatniego celu, więc kliknięcie w trakcie lotu po prostu zmienia kurs
+      const count = WORLDS.length
+      const step = (((index - this.goal) % count) + count) % count
+      this.goal += step > count / 2 ? step - count : step
+    }
     this.world = world
-    this.trees = trees
+    this.trees[world] = trees
     this.hovered = hovered
     this.redraw()
   }
 
+  /** Sprężyna: rusza z obecnego miejsca i z obecną prędkością. */
+  private travel(t: number): number {
+    const step = Math.min(0.05, Math.max(0, t - this.before))
+    this.before = t
+    let at = this.at ?? this.goal
+    if (this.still) at = this.goal
+    else
+      for (let i = 0; i < 4; i++) {
+        this.speed += ((this.goal - at) * PULL * PULL - this.speed * PULL * 2) * (step / 4)
+        at += this.speed * (step / 4)
+      }
+    if (Math.abs(this.goal - at) < 0.0005 && Math.abs(this.speed) < 0.01) [at, this.speed] = [this.goal, 0]
+    this.calm = at === this.goal ? this.calm + step : 0
+    this.at = at
+    return step
+  }
+
   protected draw(t: number): void {
-    const { ctx, w, h } = this
-    const { cx, cy, radius } = planetGeometry(w * SCALE, h * SCALE)
-    const map = own('kosmos/planeta.png')
-    const globe = this.ball(this.world, radius)
-    const next = neighborSpot(w * SCALE, h * SCALE)
-    const [nx, ny, nr] = [next.x / SCALE, next.y / SCALE, next.r / SCALE]
-    if (map) gleam(ctx, '120, 170, 190', nx, ny, nr * 1.32)
-    else disc(ctx, INK, nx, ny, nr + PX * 2)
-    this.ball(this.world === 'roblox' ? 'zwykly' : 'roblox', nr).draw(ctx, nx, ny, t * 5)
-    // Obrys i pierścień powietrza
-    if (map) gleam(ctx, '120, 170, 190', cx, cy, radius * 1.32)
-    else {
-      disc(ctx, '#2e949b', cx, cy, radius + 4)
-      disc(ctx, INK, cx, cy, radius + PX * 2)
+    const { w, h } = this
+    const [width, height] = [w * SCALE, h * SCALE]
+    const step = this.travel(t)
+    const count = WORLDS.length
+    WORLDS.map((world, i) => {
+      const away = ((((i - this.at! + count / 2) % count) + count) % count) - count / 2
+      return { world, ...orbit(width, height, away) }
+    })
+      .sort((a, b) => b.small - a.small)
+      .forEach((place) => this.drawPlanet(place, t, step))
+    // Duże wersje pozostałych planet powstają w spokojnej chwili, żeby lot nie szarpał
+    if (this.calm > 0.8) {
+      const { radius } = planetGeometry(width, height)
+      const next = WORLDS.find((world) => !this.globes.has(`${world}|big`))
+      if (next) this.ball(next, radius, 'big')
     }
-    // Tęczowy most Bifrost za planetą
-    const bridge = ['#ef6a50', '#f0a52c', '#ffcb47', '#76bd4a', '#56c2bd', '#57aee0']
-    if (sleek(ctx)) this.bifrost(cx + radius * 0.5, cy + radius * 1.2, radius * 2.1, bridge)
-    else ctxAlpha(ctx, 1, () => {
-      bridge.forEach((color, i) => {
-        for (let a = 0.12; a < 1.25; a += 0.008) {
-          const r = radius * 2.1 - i * 1.6
-          box(ctx, color, cx + radius * 0.7 + Math.cos(a) * r - radius * 0.2, cy + radius * 1.2 - Math.sin(a) * r, 1.6, 1.6)
+  }
+
+  private drawPlanet({ world, x, y, radius, small }: { world: World; x: number; y: number; radius: number; small: number }, t: number, step: number): void {
+    const { ctx, w, h } = this
+    const { cx, cy, radius: full } = planetGeometry(w * SCALE, h * SCALE)
+    const little = neighborSpot(w * SCALE, h * SCALE, 0).r / SCALE
+    const map = own('kosmos/planeta.png')
+    // Drzewa wyrastają, gdy planeta dojeżdża na przód
+    const grown = Math.max(0, 1 - small * 3.2) ** 2
+    if (map) gleam(ctx, '120, 170, 190', x, y, radius * 1.32)
+    else if (world !== 'blockbench') {
+      if (small < 1) disc(ctx, '#2e949b', x, y, radius + 4 * (1 - small))
+      disc(ctx, INK, x, y, radius + PX * 2)
+    }
+    if (grown) this.drawTrees(world, t, { x, y, k: radius / full, grown, cx, cy })
+    if (world === 'blockbench') return this.drawCube(x, y, radius, small, t, step)
+    const ball = radius < little * 1.2 ? this.ball(world, little, 'small') : this.ball(world, full, 'big')
+    moved(ctx, x, y, () => {
+      if (small > 0 && small < 1) ctx.scale(radius / ball.radius, radius / ball.radius)
+      ball.draw(ctx, 0, 0, t * 5)
+      // Chmury nad planetą
+      if (map || world !== 'zwykly' || !grown) return
+      ctxAlpha(ctx, grown, () => {
+        for (let i = 0; i < 7; i++) {
+          const at = (((t * 0.045 + noise(i)) % 1) * 2 - 1) * 1.15
+          const row = (noise(i + 4) - 0.5) * 1.3
+          if (Math.abs(at) > Math.sqrt(Math.max(0, 1 - row * row)) * 0.86) continue
+          const wide = Math.sqrt(1 - at * at * 0.8)
+          disc(ctx, '#ffffff', at * full, row * full, 6 * wide, 1.5)
+          disc(ctx, '#ffffff', at * full + 2, row * full - 1.5, 3.5 * wide, 1.5)
         }
       })
     })
-    this.drawMoon(t, cx, cy, radius, false)
+  }
 
-    const spots = planetSpots(w * SCALE, h * SCALE, this.trees.length + 1)
-    spots.forEach((spot, i) => {
-      const tree = this.trees[i]
-      const lively = i === this.hovered || tree?.active
+  /** Na orbicie kostka się kręci, a z przodu staje równo ścianą do nas. */
+  private drawCube(x: number, y: number, radius: number, small: number, t: number, step: number): void {
+    const { ctx } = this
+    const quarter = Math.PI / 2
+    const front = Math.round(this.yaw / quarter) * quarter
+    if (this.still) this.yaw = small ? 0.6 : 0
+    else this.yaw += step * 0.4 * small + (front - this.yaw) * Math.min(1, step * 12) * (1 - small) ** 2
+    if (small < 0.002 && Math.abs(front - this.yaw) < 0.01) {
+      this.ready = this.still ? 1 : Math.min(1, this.ready + step * 3)
+      const ball = this.ball('blockbench', radius, 'big') as Cube
+      ball.draw(ctx, x, y, t * 5, 1 - (1 - this.ready) ** 3)
+      return
+    }
+    this.ready = 0
+    const { radius: full } = planetGeometry(this.w * SCALE, this.h * SCALE)
+    const ball = this.ball('blockbench', small > 0.9 ? neighborSpot(this.w * SCALE, this.h * SCALE, 0).r / SCALE : full, small > 0.9 ? 'small' : 'big') as Cube
+    ball.spin(ctx, x, y, radius * (1 - 0.2 * small), this.yaw, 0.55 * small)
+  }
+
+  private drawTrees(world: World, t: number, at: { x: number; y: number; k: number; grown: number; cx: number; cy: number }): void {
+    const { ctx, w, h } = this
+    const trees = this.trees[world]
+    const mine = world === this.world
+    planetSpots(w * SCALE, h * SCALE, trees.length + 1, world).forEach((spot, i) => {
+      const tree = trees[i] as PlanetTree | undefined
+      const hovered = mine && i === this.hovered
+      const lively = hovered || tree?.active
       const lean = spot.angle + Math.sin(t * (lively ? 3 : 1.2) + i) * (lively ? 0.06 : 0.025)
       // Wskazane drzewo podskakuje, zamiast rosnąć, żeby piksele były równe
-      const out = radius - 1 + (i === this.hovered ? 2 + Math.abs(Math.sin(t * 5)) * 2 : 0)
-      const [fx, fy] = [glide(ctx, cx + Math.sin(spot.angle) * out) * RES, glide(ctx, cy - Math.cos(spot.angle) * out) * RES]
+      const out = hovered ? 2 + Math.abs(Math.sin(t * 5)) * 2 : 0
+      const footX = at.x + (spot.footX / SCALE + Math.sin(spot.angle) * out - at.cx) * at.k
+      const footY = at.y + (spot.footY / SCALE - Math.cos(spot.angle) * out - at.cy) * at.k
+      const [fx, fy] = [glide(ctx, footX) * RES, glide(ctx, footY) * RES]
       const image = tree ? miniAsh(tree.theme) : sapling()
       ctx.save()
       const zoom = zoomOf(ctx)
       ctx.setTransform(zoom, 0, 0, zoom, fx * zoom, fy * zoom)
       ctx.rotate(lean)
+      if (at.grown < 1) ctx.scale(at.k * at.grown, at.k * at.grown)
       const size = sizeOf(image)
       const [wide, tall] = size ? [size.w * RES, size.h * RES] : [image.width, image.height]
       ctx.imageSmoothingEnabled = !!size
       ctx.drawImage(image, Math.round(-wide / 2), Math.round(-tall + (tree ? 2 : 4) * RES), wide, tall)
       ctx.restore()
-      if (!tree) return
+      if (!tree || at.grown < 1) return
       const [ex, ey] = [fx / RES + Math.sin(lean) * 30 + 6, fy / RES - Math.cos(lean) * 30]
       if (tree.asks) fine(ctx, ex, ey - Math.abs(Math.sin(t * 4)) * 2, () => emote(ctx, '!', 0, 0))
       else if (tree.working) fine(ctx, ex, ey - Math.abs(Math.sin(t * 3)), () => emote(ctx, '♪', 0, 0))
-    })
-    globe.draw(ctx, cx, cy, t * 5)
-    // Chmury nad planetą
-    if (!map && this.world === 'zwykly') for (let i = 0; i < 7; i++) {
-      const at = (((t * 0.045 + noise(i)) % 1) * 2 - 1) * 1.15
-      const row = (noise(i + 4) - 0.5) * 1.3
-      const edge = Math.sqrt(Math.max(0, 1 - row * row))
-      if (Math.abs(at) > edge * 0.86) continue
-      ctxAlpha(ctx, 1, () => {
-        const [x, y] = [cx + at * radius, cy + row * radius]
-        disc(ctx, '#ffffff', x, y, 6 * Math.sqrt(1 - at * at * 0.8), 1.5)
-        disc(ctx, '#ffffff', x + 2, y - 1.5, 3.5 * Math.sqrt(1 - at * at * 0.8), 1.5)
-      })
-    }
-    this.drawMoon(t, cx, cy, radius, true)
-  }
-
-  /** Tęcza na gęstym płótnie: półprzezroczyste łuki, które bledną ku końcom. */
-  private bifrost(x: number, y: number, r: number, colors: string[]): void {
-    const { ctx } = this
-    ctx.save()
-    ctx.globalCompositeOperation = 'lighter'
-    ctx.lineWidth = 2.6
-    colors.forEach((color, i) => {
-      const [red, green, blue] = rgb(tint(color))
-      const fade = ctx.createLinearGradient(x + r * 0.99, y - r * 0.12, x + r * 0.32, y - r * 0.95)
-      for (const [at, alpha] of [[0, 0], [0.35, 0.34], [0.7, 0.3], [1, 0]]) fade.addColorStop(at, `rgba(${red}, ${green}, ${blue}, ${alpha})`)
-      ctx.strokeStyle = fade
-      ctx.beginPath()
-      ctx.arc(x, y, r - i * 1.6, -1.25, -0.12)
-      ctx.stroke()
-    })
-    ctx.restore()
-  }
-
-  private drawMoon(t: number, cx: number, cy: number, radius: number, front: boolean): void {
-    const a = t * 0.25
-    if (Math.sin(a) > 0 !== front) return
-    const [x, y] = [cx + Math.cos(a) * radius * 1.9, cy + Math.sin(a) * radius * 0.45 + radius * 0.3]
-    if (stamp(this.ctx, 'kosmos/ksiezyc.png', x, y, { px: 8, py: 8 })) return
-    moved(this.ctx, x, y, () => {
-      disc(this.ctx, '#a56c40', 0.5, 0.5, 7)
-      disc(this.ctx, '#fdf0d0', -0.5, -0.5, 6.5)
-      for (const [dx, dy, r] of [[-2, -1, 1.5], [2, 2, 1], [1.5, -3, 1]]) disc(this.ctx, '#e6c48a', dx, dy, r)
     })
   }
 }
